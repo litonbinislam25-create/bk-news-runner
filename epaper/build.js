@@ -149,7 +149,7 @@ for(const e of document.querySelectorAll('[data-fit]')){
  e.style.fontSize=f.toFixed(1)+'px';e.style.textAlign='center';e.style.textAlignLast='center';}
 m.remove()}`;
 const HEAD = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style><script>${FIXH}</script></head><body>`;
-const qr = 'file://' + A + '/qr_fb.png', logo = 'file://' + A + '/logo.jpg';
+const qr = 'file://' + A + '/qr_fb.png', logo = 'file://' + A + (BJ ? '/logo_bijoy.jpg' : '/logo.jpg');
 const BJMID = () => FLAG(26) + (BJD < 16 ? ` বিজয়ের ${bn(BJY)} বছর · বিজয় দিবসের আর <b>${bn(16 - BJD)} দিন</b>` : BJD === 16 ? ' আজ <b>মহান বিজয় দিবস</b> · বীর শহীদদের প্রতি বিনম্র শ্রদ্ধা' : ` মহান বিজয়ের মাস · বিজয়ের <b>${bn(BJY)} বছর</b>`);
 function header(n, sec) {
   if (n === 1) return `<div class="band z"><div class="l"><span class="pill">ই-পেপার</span><br>অনলাইন সংস্করণ · মোট ${bn(TOTALP)} পৃষ্ঠা<br>banglarkhabor24.com${BJ ? `<br><span class="bj">${FLAG(28)} মহান বিজয়ের মাস</span>` : ''}</div><img class="logo" src="${logo}"><div class="r"><span>দেশের সকল খবর জানতে<br><b style="font-size:21px;font-weight:400">ফেসবুকে আমাদের ফলো করুন</b><br><i class="pill" style="font-style:normal;margin-top:6px">QR কোডটি স্ক্যান করুন ➜</i></span><div class="qb"><img src="${qr}">f বাংলার খবর</div></div></div>${BJ ? '<div class="bjstripe z"></div>' : ''}
