@@ -8,6 +8,10 @@ let TOTALP = 8;
 const TG = 'file://' + require('path').resolve(__dirname, 'assets') + '/';
 const W = 1123, H = 1587, PX = 44, TAG = plan.tag, GAP = 26;
 const LW = Math.round((W - 2 * PX - GAP) * 0.55), RW = W - 2 * PX - GAP - LW, HALF = (W - 2 * PX - GAP) / 2;
+// owner 2026-12-02: whole of December = বিজয়ের মাস theme (red-green touches); reverts by itself in January. EP_THEME=plain|bijoy overrides.
+const BJ = process.env.EP_THEME ? process.env.EP_THEME === 'bijoy' : plan.date.split('.')[1] === '12';
+const BJD = +plan.date.split('.')[0], BJY = +plan.date.split('.')[2] - 1971;
+const FLAG = (w = 30) => `<svg width="${w}" height="${w * 0.6}" viewBox="0 0 10 6" style="vertical-align:-2px;border:1px solid rgba(255,255,255,.7)"><rect width="10" height="6" fill="#006a4e"/><circle cx="4.5" cy="3" r="2" fill="#f42a41"/></svg>`;
 const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const CSS = `
@@ -83,6 +87,31 @@ body{background:#fff;width:${W}px}
 .adband .ph{background:var(--navy);color:#fff;font-weight:700;font-size:32px;padding:6px 24px;margin-right:22px}
 .imp{font-size:13.5px;line-height:1.75;border-top:1px solid #999;padding:10px 4px 0;color:#1f4e8c;text-align:center}
 .imp b{font-weight:700}
+${BJ ? `
+:root{--green:#006a4e;--fred:#f42a41}
+.band{background:linear-gradient(90deg,#006a4e 0%,#0b5a5a 18%,#0d4568 33%,#0d4568 67%,#0b5a5a 82%,#006a4e 100%);position:relative}
+.bjstripe{height:7px;background:linear-gradient(180deg,var(--fred) 0 50%,var(--green) 50% 100%)}
+.band .l .bj{display:inline-flex;align-items:center;gap:8px;margin-top:4px;background:rgba(255,255,255,.12);border-left:4px solid var(--fred);padding:1px 10px 1px 8px;font-size:17px}
+.dstrip{border-bottom:0}
+.dstrip .mid{display:inline-flex;align-items:center;gap:8px;color:var(--green);font-weight:700}
+.dstrip .mid b{color:var(--red)}
+.hdr{border-bottom:0;position:relative}
+.hdr:after{content:'';position:absolute;left:0;right:0;bottom:-7px;height:7px;background:linear-gradient(180deg,var(--fred) 0 50%,var(--green) 50% 100%)}
+.hdr .sec{border-left-color:var(--green)}
+.hdr .sec .bjt{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;margin-left:14px;font-size:15px;color:#fff;background:var(--green);border-radius:3px;padding:3px 10px;border-right:5px solid var(--fred)}
+.foot{border-top:2px solid var(--green)}
+.foot .bjf{color:var(--green)}
+.lead{position:relative;background:linear-gradient(180deg,#fff6f6,#fff);border-left:8px solid var(--red);border-right:8px solid var(--green);padding:8px 16px 12px}
+.lead .lbar{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.lead .lbar .lp{background:var(--green);color:#fff;font-weight:700;font-size:17px;padding:3px 12px;border-radius:3px}
+.lead .lbar .kk{margin:0;font-size:18px}
+.lead h1{text-shadow:0 2px 0 rgba(0,0,0,.08)}
+.lead + div{border-top:0 !important}
+.leadst figure{position:relative;border:3px solid var(--green);border-bottom:6px solid var(--red)}
+.leadst figure figcaption{padding:2px 6px;background:#fff}
+.leadst .by{font-size:17px;color:var(--red);font-weight:700}
+.leadst .bd{font-size:16px}
+` : ''}
 `;
 
 const PROMO = (H, A) => { // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
@@ -121,13 +150,14 @@ for(const e of document.querySelectorAll('[data-fit]')){
 m.remove()}`;
 const HEAD = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style><script>${FIXH}</script></head><body>`;
 const qr = 'file://' + A + '/qr_fb.png', logo = 'file://' + A + '/logo.jpg';
+const BJMID = () => FLAG(26) + (BJD < 16 ? ` বিজয়ের ${bn(BJY)} বছর · বিজয় দিবসের আর <b>${bn(16 - BJD)} দিন</b>` : BJD === 16 ? ' আজ <b>মহান বিজয় দিবস</b> · বীর শহীদদের প্রতি বিনম্র শ্রদ্ধা' : ` মহান বিজয়ের মাস · বিজয়ের <b>${bn(BJY)} বছর</b>`);
 function header(n, sec) {
-  if (n === 1) return `<div class="band z"><div class="l"><span class="pill">ই-পেপার</span><br>অনলাইন সংস্করণ · মোট ${bn(TOTALP)} পৃষ্ঠা<br>banglarkhabor24.com</div><img class="logo" src="${logo}"><div class="r"><span>দেশের সকল খবর জানতে<br><b style="font-size:21px;font-weight:400">ফেসবুকে আমাদের ফলো করুন</b><br><i class="pill" style="font-style:normal;margin-top:6px">QR কোডটি স্ক্যান করুন ➜</i></span><div class="qb"><img src="${qr}">f বাংলার খবর</div></div></div>
-<div class="dstrip z"><span>${plan.dateBn2}</span><span class="mid">সত্যের সন্ধানে অক্লান্ত</span><span>${plan.bangla} বঙ্গাব্দ</span></div>`;
-  return `<div class="hdr z"><div class="lg"><img src="${logo}"></div><div class="sec">${sec}</div><div class="r"><div>${plan.dateBn2}<br>পৃষ্ঠা ${bn(n)}<br><span class="pill">ফেসবুকে ফলো করতে স্ক্যান করুন ➜</span></div><img src="${qr}"></div></div>`;
+  if (n === 1) return `<div class="band z"><div class="l"><span class="pill">ই-পেপার</span><br>অনলাইন সংস্করণ · মোট ${bn(TOTALP)} পৃষ্ঠা<br>banglarkhabor24.com${BJ ? `<br><span class="bj">${FLAG(28)} মহান বিজয়ের মাস</span>` : ''}</div><img class="logo" src="${logo}"><div class="r"><span>দেশের সকল খবর জানতে<br><b style="font-size:21px;font-weight:400">ফেসবুকে আমাদের ফলো করুন</b><br><i class="pill" style="font-style:normal;margin-top:6px">QR কোডটি স্ক্যান করুন ➜</i></span><div class="qb"><img src="${qr}">f বাংলার খবর</div></div></div>${BJ ? '<div class="bjstripe z"></div>' : ''}
+<div class="dstrip z"><span>${plan.dateBn2}</span><span class="mid">${BJ ? BJMID() : 'সত্যের সন্ধানে অক্লান্ত'}</span><span>${plan.bangla} বঙ্গাব্দ</span></div>`;
+  return `<div class="hdr z"><div class="lg"><img src="${logo}"></div><div class="sec">${sec}${BJ ? `<span class="bjt">${FLAG(22)} বিজয়ের মাস</span>` : ''}</div><div class="r"><div>${plan.dateBn2}<br>পৃষ্ঠা ${bn(n)}<br><span class="pill">ফেসবুকে ফলো করতে স্ক্যান করুন ➜</span></div><img src="${qr}"></div></div>`;
 }
-const foot = n => `<div class="foot z"><span>দৈনিক বাংলার খবর ২৪</span><span>পৃষ্ঠা ${bn(n)}</span><span>${plan.dateBn2}</span></div>`;
-const bodyTop = n => n === 1 ? 160 + 38 + 14 : 100 + 16;
+const foot = n => `<div class="foot z"><span>দৈনিক বাংলার খবর ২৪${BJ ? ' · <span class="bjf">বিজয়ের মাস ডিসেম্বর</span>' : ''}</span><span>পৃষ্ঠা ${bn(n)}</span><span>${plan.dateBn2}</span></div>`;
+const bodyTop = n => n === 1 ? 160 + 38 + 14 + (BJ ? 7 : 0) : 100 + 16 + (BJ ? 4 : 0);
 const bodyBot = n => n === 1 ? H - 44 - 84 - 16 : H - 46;
 const imgsrc = id => 'file://' + E + '/img/' + id + '.jpg';
 const ORD = ['', 'প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ'];
@@ -140,7 +170,7 @@ function storyHTML(id, o) { // o: {hs, img, cont, sep, thumb, lead}
   const by = o.cont ? '' : `<div class="by">${esc(s.by)}</div>`;
   const ct = o.cont ? `<div class="ct">${ORD[o.from]} পাতার পর</div>` : '';
   const top = o.thumb && o.img ? `<div class="th">${fig}<div class="tt">${kk}${h2}<div class="by">${esc(s.by)}</div></div></div><div class="rl"></div>` : (o.lead ? `${fig}${by}` : `${ct}${kk}${h2}${fig}${by}`);
-  return `<div class="st${o.sep ? ' sep' : ''}" data-id="${id}" data-kind="${o.kind}">${top}<div class="bd"></div></div>`;
+  return `<div class="st${o.sep ? ' sep' : ''}${o.lead ? ' leadst' : ''}" data-id="${id}" data-kind="${o.kind}">${top}<div class="bd"></div></div>`;
 }
 const adHTML = (f, sep) => `<div class="ad"><div class="lb">বিজ্ঞাপন</div><img src="file://${A}/${f}"></div>`;
 const colHTML = (items, w, hs, thumb) => `<div class="col" style="width:${w}px">${items.map((it, i) => it.ad ? adHTML(it.ad, i > 0) : storyHTML(it.replace('!', ''), { hs, thumb, img: !it.endsWith('!'), sep: i > 0, kind: 'a' })).join('')}</div>`;
@@ -152,7 +182,7 @@ function fixedPage(p) { // pages 1-4
   let inner;
   if (p.n === 1) {
     const L = N[p.lead];
-    inner = `<div class="body" style="top:${top}px;height:${bot - top}px;flex-direction:column;gap:0"><div class="lead" id="lh">${L.kick ? `<div class="kk">${L.kick}</div>` : ''}<h1 data-fit="fill" data-max="96" data-min="56">${esc(L.title)}</h1></div>
+    inner = `<div class="body" style="top:${top}px;height:${bot - top}px;flex-direction:column;gap:0"><div class="lead" id="lh">${BJ ? `<div class="lbar"><span class="lp">আজকের প্রধান খবর</span>${L.kick ? `<div class="kk">${L.kick}</div>` : ''}</div>` : (L.kick ? `<div class="kk">${L.kick}</div>` : '')}<h1 data-fit="fill" data-max="96" data-min="56">${esc(L.title)}</h1></div>
 <div style="display:flex;gap:${GAP}px;flex:1;min-height:0;border-top:2px solid #222;padding-top:14px"><div class="col" style="width:${HALF}px">${storyHTML(p.lead, { hs: 0, img: true, lead: true, kind: 'lead' })}${BLOOD}</div>${colHTML(p.right, HALF, 29, true)}</div></div>
 <div class="adband z"><span class="tg">বিজ্ঞাপন</span><div style="flex:1"><div class="nm">বাবুল সিসিটিভি অ্যান্ড নেটওয়ার্ক</div><div class="ad2">আপনার সুরক্ষার জন্য সকল প্রকার সিসিটিভি ও নেটওয়ার্ক সার্ভিস এখানে · ঠিকানা: নোয়াপাড়া মধ্যবাজার, মাধবপুর, হবিগঞ্জ</div></div><div class="ph">০১৭১১-৬৭২৭০২</div></div>`;
   } else inner = `<div class="body" style="top:${top}px;height:${bot - top}px">${colHTML(p.left, HALF, 32)}${colHTML(p.right, HALF, 32)}</div>`;
@@ -277,17 +307,17 @@ function inStretch([C, tg, promo]) { const PR = eval(promo);
 const CW = 700;
 const cardHTML = (d, n) => HEAD.replace('<body>', `<body style="width:${CW}px">`) + `<div id="card" style="width:${CW}px;background:#fff;position:relative;font-family:Lalsalu;overflow:hidden">
 <img src="file://${A}/wm.png" style="position:absolute;width:520px;left:90px;top:420px;opacity:.06;transform:rotate(-18deg)">
-<div style="background:var(--navy);height:118px;display:flex;align-items:center;justify-content:space-between;padding:0 14px">
+<div style="background:${BJ ? 'linear-gradient(90deg,#0d4568 0%,#0d4568 55%,#006a4e 100%)' : 'var(--navy)'};height:118px;display:flex;align-items:center;justify-content:space-between;padding:0 14px">
 <img src="${logo}" style="height:96px">
-<div style="display:flex;align-items:center;gap:12px"><div style="color:#fff;text-align:right;font-size:16px;line-height:1.5">দৈনিক বাংলার খবর ই-পেপার<br>${plan.dateBn2}<br><span class="pill" style="font-size:16px">পৃষ্ঠা ${bn(n)}</span></div>
+<div style="display:flex;align-items:center;gap:12px"><div style="color:#fff;text-align:right;font-size:16px;line-height:1.5">${BJ ? FLAG(22) + ' বিজয়ের মাস · ' : ''}দৈনিক বাংলার খবর ই-পেপার<br>${plan.dateBn2}<br><span class="pill" style="font-size:16px">পৃষ্ঠা ${bn(n)}</span></div>
 <div style="background:#fff;border-radius:6px;padding:4px 4px 1px;text-align:center;font-size:9px;color:#1f4e8c"><img src="${qr}" style="width:84px;height:84px;display:block">ফেসবুকে আমরা</div></div></div>
-<div class="st z" style="padding:12px 14px 6px">
+${BJ ? '<div class="bjstripe"></div>' : ''}<div class="st z" style="padding:12px 14px 6px">
 ${d.ct ? `<div class="ct">${esc(d.ct)}</div>` : ''}${d.kk ? `<div class="kk">${esc(d.kk)}</div>` : ''}
 <h2 data-fit="fill" data-max="${d.lead ? 60 : 44}" style="color:${d.lead ? 'var(--red)' : (d.kind === 'a' && n === 1 ? 'var(--navy)' : 'var(--ink)')};font-size:40px;border-bottom:${d.lead ? '2px solid #222;padding-bottom:10px' : '0'}">${esc(d.title)}</h2>
 ${d.img ? `<figure style="margin-top:8px"><img src="${d.img}"><figcaption>${esc(d.cap)}</figcaption></figure>` : ''}
 ${d.by ? `<div class="by">${esc(d.by)}</div>` : ''}
 <div class="bd" style="font-size:17px">${d.bd}</div></div>
-<div style="background:var(--navy);color:#fff;display:flex;justify-content:space-between;padding:8px 14px;font-size:14px;margin-top:6px"><span>banglarkhabor24.com</span><span>সত্যের সন্ধানে অক্লান্ত</span></div></div></body></html>`;
+<div style="background:${BJ ? 'var(--green)' : 'var(--navy)'};color:#fff;display:flex;justify-content:space-between;padding:8px 14px;font-size:14px;margin-top:6px"><span>banglarkhabor24.com</span><span>${BJ ? 'মহান বিজয়ের মাস · ' : ''}সত্যের সন্ধানে অক্লান্ত</span></div></div></body></html>`;
 let CARDPG = null;
 async function renderCards(pg, n, outDir) {
   const ds = await pg.evaluate(inCards);
