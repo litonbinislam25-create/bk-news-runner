@@ -296,6 +296,11 @@ def build_article(item, s):
         cut = meta[:150]
         meta = cut[:cut.rfind("।") + 1] if cut.rfind("।") > 80 else cut[:cut.rfind(" ")] + "…"
     madhabpur = "মাধবপুর" in N(area) or (not name and place == "মাধবপুর")
+    # OWNER RULE 2026-12-01: byline is ALWAYS the sending reporter's own name. If the story only says
+    # "হবিগঞ্জ প্রতিনিধি:" (no name), use the reporter's saved byline, else their Telegram name.
+    if not name:
+        tg_name = re.sub(r"[^\w\s.\-]", "", rep.get("telegram_name") or "", flags=re.U).strip()
+        name = (rep.get("byline") or "").strip() or tg_name
     byline = name or (f"{area.split('(')[0].strip()} প্রতিনিধি" if area else "")
     art = {
         "decision": "publish", "title": title, "categories": cats,
