@@ -298,6 +298,13 @@ def build_article(item, s):
     madhabpur = "মাধবপুর" in N(area) or (not name and place == "মাধবপুর")
     # OWNER RULE 2026-12-01: byline is ALWAYS the sending reporter's own name. If the story only says
     # "হবিগঞ্জ প্রতিনিধি:" (no name), use the reporter's saved byline, else their Telegram name.
+    fixed = (config().get("reporter_bylines") or {}).get(str(rep.get("user_id")))  # {"name":..,"title":..}
+    if fixed and (not name or N(name) == N(fixed["name"])):
+        name, madhabpur = fixed["name"], False
+        if fixed.get("title"):  # staff: "জালাল উদ্দিন লস্কর, স্টাফ রিপোর্টার:" instead of "হবিগঞ্জ প্রতিনিধি:"
+            dateline = f"{name}, {fixed['title']}:"
+            html_body = "".join(f"<p>{('<strong>' + html_escape(dateline) + '</strong> ') if k == 0 else ''}{html_escape(p)}</p>"
+                                for k, p in enumerate(paras))
     if not name:
         tg_name = re.sub(r"[^\w\s.\-]", "", rep.get("telegram_name") or "", flags=re.U).strip()
         name = (rep.get("byline") or "").strip() or tg_name
