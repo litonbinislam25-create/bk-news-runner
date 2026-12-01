@@ -89,7 +89,7 @@ body{background:#fff;width:${W}px}
 .imp b{font-weight:700}
 ${BJ ? `
 :root{--green:#006a4e;--fred:#f42a41}
-.band{background:linear-gradient(90deg,#006a4e 0%,#0b5a5a 18%,#0d4568 33%,#0d4568 67%,#0b5a5a 82%,#006a4e 100%);position:relative}
+.band{background:linear-gradient(90deg,#006a4e 0%,#0b5a5a 14%,#0d4568 28%,#0d4568 72%,#0b5a5a 86%,#006a4e 100%);position:relative}
 .bjstripe{height:7px;background:linear-gradient(180deg,var(--fred) 0 50%,var(--green) 50% 100%)}
 .band .l .bj{display:inline-flex;align-items:center;gap:8px;margin-top:4px;background:rgba(255,255,255,.12);border-left:4px solid var(--fred);padding:1px 10px 1px 8px;font-size:17px}
 .dstrip{border-bottom:0}
