@@ -24,5 +24,8 @@
  "telegram_channel": "@banglarkhabor24news",
  "runner_enabled": true,
  "ai_enabled": false,
- "ai_model": "claude-haiku-5-5"
+ "ai_model": "claude-haiku-5-5",
+ "staff_reporters": {
+  "জালাল উদ্দিন লস্কর": "স্টাফ রিপোর্টার"
+ }
 }

@@ -87,6 +87,12 @@ def parse_dateline(lines):
         if rest and not name and len(rest) <= 30 and len(rest.split()) <= 4 and not re.search(r"[।,:]", rest):
             name, rest = rest, ""  # "মালদ্বীপ প্রতিনিধি: আবু জাহের" -> the name comes after the colon
         return i, name, area, m.group(2), rest
+    # bare reporter name on line 2: "জালাল উদ্দিন লস্কর" (2-5 words, no place, no punctuation)
+    if len(lines) > 2:
+        ln = lines[1].strip()
+        if 2 <= len(ln.split()) <= 5 and len(ln) <= 40 and not first_area(ln) \
+                and re.fullmatch(r"[\u0980-\u09FF\s.]+", ln) and not re.search(r"[।:]", ln):
+            return 1, ln.strip(" ."), "", "নাম", ""
     # "আফতাবুল ইসলাম মেহেরাব হাইমচর।" = name + place on its own short line
     for i, ln in enumerate(lines[1:3], 1):
         fa = first_area(ln)
@@ -258,10 +264,12 @@ def build_article(item, s):
     title = "" if dl and dl[0] == 0 else (lines[dl[0] - 1] if dl else lines[0])  # headline = line just above the dateline
     if not title or len(title) > 120 or (title.endswith("।") and len(title) > 90):
         return {"decision": "queue", "queue_reason": "শিরোনাম আলাদা করা যায়নি", "story": s}
-    name, area, word = "", "", "প্রতিনিধি"
+    name, area, word, name_only = "", "", "প্রতিনিধি", False
     body_lines = lines[1:]
     if dl:
         i, name, area, word, rest = dl
+        name_only = word == "নাম"
+        word = "প্রতিনিধি" if name_only else word
         body_lines = ([rest] if rest else []) + lines[i + 1:]
     # "বার্তা প্রেরক <name>" / "লেখক:" lines at the end
     for j in range(len(body_lines) - 1, max(-1, len(body_lines) - 3), -1):
@@ -296,18 +304,17 @@ def build_article(item, s):
         cut = meta[:150]
         meta = cut[:cut.rfind("।") + 1] if cut.rfind("।") > 80 else cut[:cut.rfind(" ")] + "…"
     madhabpur = "মাধবপুর" in N(area) or (not name and place == "মাধবপুর")
-    # OWNER RULE 2026-12-01: byline is ALWAYS the sending reporter's own name. If the story only says
-    # "হবিগঞ্জ প্রতিনিধি:" (no name), use the reporter's saved byline, else their Telegram name.
-    fixed = (config().get("reporter_bylines") or {}).get(str(rep.get("user_id")))  # {"name":..,"title":..}
-    if fixed and (not name or N(name) == N(fixed["name"])):
-        name, madhabpur = fixed["name"], False
-        if fixed.get("title"):  # staff: "জালাল উদ্দিন লস্কর, স্টাফ রিপোর্টার:" instead of "হবিগঞ্জ প্রতিনিধি:"
-            dateline = f"{name}, {fixed['title']}:"
-            html_body = "".join(f"<p>{('<strong>' + html_escape(dateline) + '</strong> ') if k == 0 else ''}{html_escape(p)}</p>"
-                                for k, p in enumerate(paras))
+    # OWNER RULE 2026-12-01: byline = the reporter's own name from the story. A bare name line under the
+    # headline ("জালাল উদ্দিন লস্কর") is the reporter. Known staff (config staff_reporters) get their title.
+    # Never use the Telegram sender's name: the owner's account often posts other reporters' stories.
+    if name_only:
+        title_of = {N(k): v for k, v in (config().get("staff_reporters") or {}).items()}
+        dateline = f"{name}, {title_of[N(name)]}:" if N(name) in title_of else f"{name}, {dateline}"
+        madhabpur = "মাধবপুর" in N(area) and N(name) not in title_of
+        html_body = "".join(f"<p>{('<strong>' + html_escape(dateline) + '</strong> ') if k == 0 else ''}{html_escape(p)}</p>"
+                            for k, p in enumerate(paras))
     if not name:
-        tg_name = re.sub(r"[^\w\s.\-]", "", rep.get("telegram_name") or "", flags=re.U).strip()
-        name = (rep.get("byline") or "").strip() or tg_name
+        name = (rep.get("byline") or "").strip()
     byline = name or (f"{area.split('(')[0].strip()} প্রতিনিধি" if area else "")
     art = {
         "decision": "publish", "title": title, "categories": cats,
