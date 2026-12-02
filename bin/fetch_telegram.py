@@ -63,14 +63,26 @@ def epaper_timer():
     now = dt.datetime.utcnow() + dt.timedelta(hours=6)
     if not (now.hour == 0 and now.minute >= 5 or 1 <= now.hour < 4) or not os.environ.get("GH_TOKEN"):
         return
+    day = now.date().isoformat()
+    mark = os.path.join(os.path.dirname(STATE), "logs", "epaper_timer.txt")
+    try:
+        if open(mark).read().strip() == day:  # this job (or an earlier one) already started tonight's build
+            return
+    except OSError:
+        pass
     since = (now.replace(hour=0, minute=4, second=0, microsecond=0) - dt.timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
     api = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/epaper.yml"
     h = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"}
-    runs = json.loads(ur.urlopen(ur.Request(f"{api}/runs?created=%3E%3D{since}&per_page=30", headers=h), timeout=30).read())
-    if runs.get("total_count"):  # built already (cron, manual run or an earlier check)
+    # No ?created= filter: GitHub's filtered list lags and returned 0 on 3 Dec, so a build was started every 30 s.
+    runs = json.loads(ur.urlopen(ur.Request(f"{api}/runs?per_page=20", headers=h), timeout=30).read())
+    started = any(r.get("created_at", "") >= since for r in runs.get("workflow_runs", []))
+    os.makedirs(os.path.dirname(mark), exist_ok=True)
+    if started:  # built already (manual run or an earlier check)
+        open(mark, "w").write(day)
         return
-    ur.urlopen(ur.Request(f"{api}/dispatches", data=json.dumps({"ref": "main", "inputs": {"action": "build", "day": now.date().isoformat()}}).encode(),
+    ur.urlopen(ur.Request(f"{api}/dispatches", data=json.dumps({"ref": "main", "inputs": {"action": "build", "day": day}}).encode(),
                           method="POST", headers=h), timeout=30).read()
+    open(mark, "w").write(day)
     log(f"epaper: nightly build started for {now.date()}")
 
 
