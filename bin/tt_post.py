@@ -86,12 +86,18 @@ def login():
         "redirect_uri": REDIRECT, "state": state})
     msg = ("টিকটক লগইন: নিচের লিংকটি খুলুন, বাংলার খবরের টিকটক আইডি দিয়ে লগইন করে Continue/Authorize চাপুন। "
            "১৫ মিনিট সময় আছে।\n" + url)
-    print("Sign-in link sent to the owner.", flush=True)
+    print("Sign-in link sent to the owner. key", hashlib.md5(state.encode()).hexdigest()[:8], flush=True)
     owner(msg)
     end = time.time() + 15 * 60
+    n = 0
     while time.time() < end:
         time.sleep(10)
-        code = (wp_get("/bk/v1/tt-code?state=" + state) or {}).get("code")
+        res = wp_get(f"/bk/v1/tt-code?state={state}&_={int(time.time())}")
+        n += 1
+        if n in (1, 30):
+            print("poll", n, type(res).__name__, sorted(res) if isinstance(res, dict) else str(res)[:80],
+                  "last:", wp_get("/bk/v1/tt-code?state=status"), flush=True)
+        code = (res or {}).get("code") if isinstance(res, dict) else None
         if not code:
             continue
         t = token_call({"code": code, "grant_type": "authorization_code", "redirect_uri": REDIRECT})
