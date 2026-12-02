@@ -8,3 +8,6 @@ state/last_review.txt
 __pycache__/
 *.pyc
 epaper/work/
+work/
+state/yt.json
+state/yt_token.enc
