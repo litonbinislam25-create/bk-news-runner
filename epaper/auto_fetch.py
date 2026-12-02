@@ -122,9 +122,11 @@ def take(pred, n, need_img=False):
     return r
 ref = lambda m: m['id'] + ('' if m['img'] else '!')
 LF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'state', 'epaper_lead', D.isoformat() + '.txt')  # owner's chosen lead (post id)
-want = open(LF).read().strip() if os.path.exists(LF) else ''
-lead = take(lambda m: m['id'] == want and m['img'], 1, True) or take(lambda m: m['img'], 1, True)
-right = take(lambda m: True, 3, True)
+want = (open(LF).read().split() if os.path.exists(LF) else []) + ['', '']
+# file "NEW OLD" (owner 2026-12-03): NEW = big lead, OLD = second lead on top of the right column, page-1 ad removed
+lead = take(lambda m: m['id'] == want[0] and m['img'], 1, True) or take(lambda m: m['img'], 1, True)
+lead2 = take(lambda m: m['id'] == want[1], 1, True) if want[1] else []
+right = lead2 + take(lambda m: True, 1 if lead2 else 3, True)  # with a 2nd lead: one more story only, so it gets real text
 p2 = take(lambda m: m['local'], 3); p2 += take(lambda m: True, 3 - len(p2))
 p3 = take(lambda m: m['nat'], 3); p3 += take(lambda m: True, 3 - len(p3))
 p4 = take(lambda m: True, 3)
@@ -135,7 +137,7 @@ def secname(ms, dflt):
     if ms and len(set(ks)) == 1 and ks[0] in ('জাতীয়', 'আন্তর্জাতিক', 'সারাদেশ', 'খেলা', 'বিনোদন'): return ks[0]
     return dflt
 AD = ['ad_epaper.jpg', None, 'ad_sunni.jpg']  # page 3 has no ad (owner 2026-11-23); ad_jamia.jpg not used
-pages = [{'n': 1, 'sec': 'প্রথম পাতা', 'lead': lead[0]['id'], 'right': [m['id'] for m in right]}]
+pages = [{'n': 1, 'sec': 'প্রথম পাতা', 'lead': lead[0]['id'], 'right': [m['id'] for m in right], 'lead2': bool(lead2)}]
 for i, (ms, dflt) in enumerate([(p2, 'হবিগঞ্জ'), (p3, 'জাতীয়'), (p4, 'সারাদেশ')]):
     if not ms: ms = []
     ms = sorted(ms, key=lambda m: (m['img'], m['words']))  # best photo story goes under the ad
