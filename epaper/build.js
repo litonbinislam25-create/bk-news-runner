@@ -114,7 +114,7 @@ ${BJ ? `
 ` : ''}
 `;
 
-const PROMO = (H, A) => { // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
+const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-03: one ad per page) // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
   window.__pk = (window.__pk || 0);
   const qr = (h, tg) => { const q = Math.max(90, Math.min(220, h - 150)), c = tg ? '#229ed9' : '#1877f2';
     return [h, `<div style="height:${h}px;border:2px solid ${c};border-radius:6px;background:${tg ? '#eef8fd' : '#eef3fd'};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:10px;font-family:Lalsalu;overflow:hidden">
@@ -127,7 +127,7 @@ const PROMO = (H, A) => { // fills empty space: Telegram / Facebook QR boxes, bl
   let rem = H, out = [];
   while (rem > 130) {
     const k = window.__pk++; let p;
-    if (rem >= 600 && k % 3 !== 2) p = ad(Math.min(rem, 780), ADS[k % 3]);
+    if (!noAd && rem >= 600 && k % 3 !== 2) p = ad(Math.min(rem, 780), ADS[k % 3]);
     else if (rem >= 320 && k % 2 === 0) p = blood(500);
     else p = qr(Math.min(rem, 420), k % 2 === 0);
     if (p[0] > rem) p = qr(rem, true);
@@ -191,7 +191,7 @@ function fixedPage(p) { // pages 1-4
 
 // ---------- in-page functions ----------
 function inFit(arg) {
-  const { N, ks, jumps, tg, promo } = arg; const out = {}; const PR = eval(promo);
+  const { N, ks, jumps, tg, promo, lhs } = arg; const out = {}; const PR = eval(promo);
   const words = id => N[id].paras.map(p => p.split(/\s+/).filter(Boolean));
   const fill = (bd, id, k, jump) => {
     const ws = words(id); let left = k, html = '';
@@ -218,10 +218,10 @@ function inFit(arg) {
       if (slack > 20 && figs.length) { const ih = figs.reduce((a, e) => a + e.offsetHeight, 0); const g = Math.min(1.7, 1 + slack / ih);
         figs.forEach(f => { f.style.aspectRatio = 'auto'; f.style.height = (f.offsetHeight * g).toFixed(1) + 'px'; }); slack = Hc - cnt() - 4 * kids.length; }
       const bds = [...col.querySelectorAll('.bd')];
-      if (slack > 20 && bds.length) { const th = bds.reduce((a, e) => a + e.offsetHeight, 0); let f = Math.min(1.25, 1 + slack / th);
+      if (slack > 20 && bds.length) { const th = bds.reduce((a, e) => a + e.offsetHeight, 0); let f = Math.min(1.08, 1 + slack / th);
         for (let it = 0; it < 30; it++) { bds.forEach(b => b.style.lineHeight = (1.55 * f).toFixed(3)); if (Hc - cnt() - 4 * kids.length < 0) f -= 0.01; else break; } }
       slack = Hc - cnt() - 4 * kids.length;
-      if (slack > 130 && tg) { col.insertAdjacentHTML('beforeend', PR(slack - 16, tg)); }
+      if (slack > 130 && tg) { col.insertAdjacentHTML('beforeend', PR(slack - 16, tg, !!document.querySelector('.ad'))); }
       continue; }
     const other = kids.filter(e => !e.classList.contains('st')).reduce((a, e) => a + e.offsetHeight, 0);
     const fixed = sts.map(st => st.offsetHeight - st.querySelector('.bd').offsetHeight);
@@ -240,6 +240,7 @@ function inFit(arg) {
         while (lo < hi) { const m = (lo + hi + 1) >> 1; fill(bd, id, m, jump); if (bd.scrollWidth > bd.clientWidth + 1 || bd.scrollHeight > bh + 1) hi = m - 1; else lo = m; }
         k = lo; bd.style.height = ''; bd.style.columnFill = ''; bd.style.overflow = '';
       }
+      if (lhs && lhs[id]) bd.style.lineHeight = lhs[id];
       fill(bd, id, k, k >= total ? '' : jump);
       out[id] = { k, total };
     });
@@ -251,6 +252,11 @@ function inFit(arg) {
         let lo = out[id].k, hi = total; while (lo < hi) { const m = (lo + hi + 1) >> 1; fill(bd, id, m, jump); if (bd.scrollWidth > bd.clientWidth + 1 || bd.scrollHeight > bh + 1) hi = m - 1; else lo = m; }
         bd.style.height = ''; bd.style.columnFill = ''; bd.style.overflow = ''; out[id].k = lo; fill(bd, id, lo, lo >= total ? '' : jump); }
     }
+    if (!ks) for (const st of sts) { const id = st.dataset.id, o = out[id], bd = st.querySelector('.bd');
+      if (o.k >= o.total || o.total - o.k > 45) continue;
+      for (const lh of ['1.45', '1.38', '1.32']) { bd.style.lineHeight = lh; fill(bd, id, o.total, '');
+        if (col.scrollHeight <= col.clientHeight + 1) { o.k = o.total; o.lh = lh; break; } }
+      if (o.k < o.total) { bd.style.lineHeight = ''; fill(bd, id, o.k, (jumps && jumps[id]) || '৫'); } }
     if (!ks) { let g = 0; const cs = sts.filter(st => out[st.dataset.id].k < out[st.dataset.id].total);
       while (col.scrollHeight > col.clientHeight + 1 && cs.length && g++ < 200) { const st = cs[g % cs.length], id = st.dataset.id; out[id].k -= 3; fill(st.querySelector('.bd'), id, out[id].k, (jumps && jumps[id]) || '৫'); } }
   }
@@ -287,18 +293,19 @@ function inStretch([C, tg, promo]) { const PR = eval(promo);
     const bds = [...h.querySelectorAll('.bd')];
     const th = bds.reduce((a, e) => a + e.offsetHeight, 0);
     if (slack < 0 && th) { bds.forEach(b => b.style.lineHeight = (1.55 * Math.max(0.9, 1 + slack / th)).toFixed(3)); slack = C - content(); }
-    if (slack > 0 && th) {
-      let f = Math.min(1.3, 1 + slack / th);
-      for (let it = 0; it < 6; it++) { bds.forEach(b => b.style.lineHeight = (1.55 * f).toFixed(3)); const s = C - content(); if (s < 0) { f -= 0.004; } else break; }
-      slack = C - content();
-    }
     const figs = [...h.querySelectorAll('figure img')];
     if (slack > 0 && figs.length) {
-      const ih = figs.reduce((a, e) => a + e.offsetHeight, 0); const g = Math.min(1.6, 1 + slack / ih);
+      const ih = figs.reduce((a, e) => a + e.offsetHeight, 0); const g = Math.min(1.5, 1 + slack / ih);
       figs.forEach(f => { f.style.aspectRatio = 'auto'; f.style.height = (f.offsetHeight * g).toFixed(1) + 'px'; });
       slack = C - content();
+      if (slack < 0) { figs.forEach(f => f.style.height = (f.offsetHeight + slack / figs.length - 1).toFixed(1) + 'px'); slack = C - content(); }
     }
-    if (slack > 130 && tg) { h.insertAdjacentHTML('beforeend', PR(slack - 16, tg)); slack = C - content(); }
+    if (slack > 0 && th) {
+      let f = Math.min(1.08, 1 + slack / th);
+      for (let it = 0; it < 30; it++) { bds.forEach(b => b.style.lineHeight = (1.55 * f).toFixed(3)); const s = C - content(); if (s < 0) { f -= 0.004; } else break; }
+      slack = C - content();
+    }
+    if (slack > 130 && tg) { h.insertAdjacentHTML('beforeend', PR(slack - 16, tg, !!document.querySelector('.ad'))); slack = C - content(); }
     res.push(Math.round(slack));
   }
   return res;
@@ -421,11 +428,11 @@ async function renderCards(pg, n, outDir) {
   TOTALP = F + NP;
   console.log('FILL', halves.map(x => Math.round(x.h / C * 100) + '%').join(' '));
   const jumps = {}; halves.forEach((x, i) => x.its.forEach(it => { if (it.cont) jumps[it.id] = bn(F + 1 + (i >> 1)); }));
-  const ks = Object.fromEntries(Object.entries(cuts).map(([k, v]) => [k, v.k]));
+  const ks = Object.fromEntries(Object.entries(cuts).map(([k, v]) => [k, v.k])), lhs = Object.fromEntries(Object.entries(cuts).filter(([k, v]) => v.lh).map(([k, v]) => [k, v.lh]));
   const map = {};
   // pass 2 pages 1-4
   for (const p of fixedP) {
-    await setc(fixedPage(p)); await pg.evaluate(inFit, { N, ks, jumps, tg: TG, promo: PROMO.toString() });
+    await setc(fixedPage(p)); await pg.evaluate(inFit, { N, ks, jumps, tg: TG, promo: PROMO.toString(), lhs });
     const r = await pg.evaluate(inRects); map[p.n] = r.items; if (r.over.length) console.log('OVER p' + p.n, r.over);
     await pg.screenshot({ path: `${outDir}/${TAG}-p${p.n}.jpg`, type: 'jpeg', quality: 90 });
     await renderCards(pg, p.n, E + '/cards');
