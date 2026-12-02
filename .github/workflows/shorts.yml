@@ -59,7 +59,7 @@ jobs:
       - name: Tools
         if: env.PICK != ''
         run: |
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
           npm i -g playwright@1.49.1 >/dev/null 2>&1
           npx -y playwright@1.49.1 install --with-deps chromium >/dev/null
           echo "NODE_PATH=$(npm root -g)" >> $GITHUB_ENV
