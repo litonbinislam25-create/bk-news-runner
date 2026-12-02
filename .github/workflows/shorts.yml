@@ -35,18 +35,6 @@ jobs:
       PID: ${{ github.event.inputs.post_id }}
     steps:
       - uses: actions/checkout@v4
-      # One-time move: the TikTok sign-in of 2026-12-02 sits in a cache made with all four files.
-      # Remove this step once a tt-state- cache exists.
-      - name: Restore TikTok sign-in (one-time move)
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            state/yt.json
-            state/yt_token.enc
-            state/tt.json
-            state/tt_token.enc
-          key: yt-state-${{ github.run_id }}
-          restore-keys: yt-state-
       # The YouTube and TikTok states are cached separately: changing a cache's file list makes old caches unreadable.
       - name: Restore YouTube state
         uses: actions/cache/restore@v4
