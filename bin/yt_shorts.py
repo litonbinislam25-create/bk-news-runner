@@ -25,14 +25,15 @@ SCOPE = "https://www.googleapis.com/auth/youtube"
 DEFAULTS = {
     "enabled": True,
     "privacy": "private",            # "public" only after Google's API audit has passed
-    "max_per_day": 4,
-    "min_gap_minutes": 120,
+    "max_per_day": 6,                # YouTube's free quota allows about 6 uploads a day
+    "min_gap_minutes": 30,
     "day_start_hour": 8, "day_end_hour": 22,
     "min_age_minutes": 20,           # give editors time to fix a fresh story first
     "max_age_hours": 10,
     "min_words": 80,
     "local_roots": [1900, 1880, 1852, 1888, 1009],   # Habiganj, Moulvibazar, Sylhet, Sunamganj, Sylhet division
     "skip_categories": [12, 27, 29, 6],             # crime, court, accident, politics
+    "national_categories": [1],                     # "লিড নিউজ" = important national news (editor's pick)
     "skip_words": ["হত্যা", "খুন", "লাশ", "মরদেহ", "মৃতদেহ", "ধর্ষণ", "যৌন", "আত্মহত্যা", "আত্মহনন", "ফাঁস",
                    "সংঘর্ষ", "হামলা", "মারামারি", "ছুরি", "গুলি", "রক্তাক্ত", "অভিযোগ", "মামলা", "গ্রেপ্তার",
                    "গ্রেফতার", "আটক", "মাদক", "ইয়াবা", "গাঁজা", "চাঁদা", "দুর্নীতি", "প্রতারণা", "অপহরণ",
@@ -86,13 +87,10 @@ def local_ids(c):
 def why_not(p, c, local):
     """Return a reason to skip the post, or '' if it is safe for YouTube."""
     cats = set(p.get("categories") or [])
-    if not cats & local:
-        return "not local"
+    if not cats & local and not cats & set(c["national_categories"]):
+        return "not local / not lead national"
     if cats & set(c["skip_categories"]):
         return "risky category"
-    rep = nfc((p.get("meta") or {}).get("news_reporter", ""))
-    if not rep or any(nfc(m) in rep for m in c["desk_marks"]):
-        return "desk news (photo may belong to others)"
     title = nfc(strip_tags(p["title"]["rendered"]))
     body = nfc(p["content"]["rendered"])
     body = nfc(strip_tags(re.split(r"আরও পড়ুন|আরো পড়ুন|রক্তদাতা|bk-promo|tg-promo|wa-promo", body)[0]))
@@ -110,6 +108,12 @@ def why_not(p, c, local):
     if not p.get("featured_media"):
         return "no photo"
     return ""
+
+
+def is_desk(p, c):
+    """Desk news usually carries a collected photo: on YouTube it gets our own logo picture instead."""
+    rep = nfc((p.get("meta") or {}).get("news_reporter", ""))
+    return not rep or any(nfc(m) in rep for m in c["desk_marks"])
 
 
 def pick():
@@ -156,8 +160,20 @@ const {chromium}=require('playwright');const fs=require('fs');
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1280,height:900}});
 await p.goto(process.argv[2],{waitUntil:'load',timeout:90000});
 await p.waitForFunction(()=>window.bkMakeCard&&window.domtoimage,null,{timeout:60000});
+if(process.argv[4]){const g='data:image/jpeg;base64,'+fs.readFileSync(process.argv[4]).toString('base64');
+  await p.evaluate(g=>{let m=document.querySelector('meta[property="og:image"]');if(!m){m=document.createElement('meta');m.setAttribute('property','og:image');document.head.appendChild(m);}m.content=g;},g);}
 const u=await p.evaluate(()=>window.bkMakeCard(false));
-fs.writeFileSync(process.argv[3],Buffer.from(u.split(',')[1],'base64'));await b.close();})()
+fs.writeFileSync(process.argv[3],Buffer.from(u.split(',')[1],'base64'));
+const q=await b.newPage({viewport:{width:1080,height:250}});
+await q.setContent(`<style>@font-face{font-family:L;src:url('https://banglarkhabor24.com/wp-content/uploads/2026/11/bk-lalsalu.ttf')}
+body{margin:0;background:transparent}#bn{width:1080px;height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:L,sans-serif;color:#fff;text-align:center}
+.a{background:#1877f2;border-radius:60px;padding:14px 40px 6px;font-size:54px;display:flex;align-items:center;gap:18px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.f{background:#fff;color:#1877f2;font:bold 50px Arial;width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:-8px}
+.b{margin-top:16px;font-size:40px;color:#ffd400;text-shadow:0 2px 8px #000}</style>
+<div id="bn"><div class="a"><span class="f">f</span>ফেসবুকে ফলো করুন: বাংলার খবর</div><div class="b">পুরো খবর: banglarkhabor24.com</div></div>`);
+await q.evaluate(()=>document.fonts.ready);await q.waitForTimeout(500);
+await (await q.$('#bn')).screenshot({path:process.argv[3].replace(/card\.png$/,'banner.png'),omitBackground:true});
+await b.close();})()
 .catch(e=>{console.error(e);process.exit(1)});
 """
 
@@ -168,17 +184,25 @@ def make(pid):
     js = os.path.join(d, "card.js")
     open(js, "w").write(CARD_JS)
     card = os.path.join(d, "card.png")
-    subprocess.run(["node", js, f"{SITE}/news/{pid}", card], check=True, timeout=180)
+    c = cfg()
+    p = http(f"{SITE}/wp-json/wp/v2/posts/{pid}?_fields=id,meta")
+    args = ["node", js, f"{SITE}/news/{pid}", card]
+    if is_desk(p, c):
+        args.append(os.path.join(ROOT, "assets", "yt_generic.jpg"))
+    subprocess.run(args, check=True, timeout=180)
+    banner = os.path.join(d, "banner.png")
+    sound = os.path.join(ROOT, "assets", "yt_news_sound.m4a")
     D = 12
     fc = ("[0:v]format=rgb24,split[a][b];"
           "[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.25[bg];"
           f"[b]scale=w='trunc((1000+60*t/{D})/2)*2':h=-2:eval=frame:flags=lanczos[fg];"
-          f"[bg][fg]overlay=x=(W-w)/2:y=(H-h)/2-40:eval=frame,fade=in:st=0:d=0.6,fade=out:st={D-1}:d=1,format=yuv420p[v]")
+          f"[bg][fg]overlay=x=(W-w)/2:y=(H-h)/2-120:eval=frame[m];"
+          "[m][2:v]overlay=x=(W-w)/2:y=1420,fade=in:st=0:d=0.6,fade=out:st=" + str(D-1) + ":d=1,format=yuv420p[v]")
     out = os.path.join(d, "short.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "30", "-t", str(D), "-i", card,
-                    "-f", "lavfi", "-t", str(D), "-i", "anullsrc=r=44100:cl=stereo", "-filter_complex", fc,
+                    "-i", sound, "-loop", "1", "-t", str(D), "-i", banner, "-filter_complex", fc,
                     "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-r", "30",
-                    "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", out], check=True, timeout=300)
+                    "-c:a", "aac", "-b:a", "128k", "-t", str(D), "-movflags", "+faststart", out], check=True, timeout=300)
     return out
 
 
@@ -284,6 +308,7 @@ def upload(pid):
     link = f"{SITE}/news/{pid}"
     yt_title = (title[:88] + " #Shorts") if len(title) <= 88 else (title[:85] + "… #Shorts")
     desc = (f"{title}\n\nবিস্তারিত পড়ুন: {link}\n\n"
+            "ফেসবুকে ফলো করুন: https://www.facebook.com/profile.php?id=61571558222307\n"
             "বাংলার খবর | Banglar Khabor — হবিগঞ্জ ও মাধবপুরের খবর\n"
             "টেলিগ্রাম: https://t.me/banglarkhabor24news\n\n#বাংলার_খবর #মাধবপুর #হবিগঞ্জ #news")
     meta = {"snippet": {"title": yt_title, "description": desc, "categoryId": "25", "defaultLanguage": "bn",

@@ -1,10 +1,10 @@
 name: youtube-shorts
-# Safe local reporter news -> 12 s YouTube Short made from the site's own photocard (no music).
+# Safe local reporter news -> 12 s YouTube Short made from the site's own photocard (own original news sound).
 # At most one per run, max 4 a day (rules in bin/yt_shorts.py, overridable in config.json "youtube").
 # action=login: Google sign-in; the code arrives in the owner's Telegram, approve it on google.com/device.
 on:
   schedule:
-    - cron: "40 2-16 * * *"
+    - cron: "10,40 2-16 * * *"
   workflow_dispatch:
     inputs:
       action:
