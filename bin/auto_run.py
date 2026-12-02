@@ -92,6 +92,36 @@ def main():
         open(lp, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
 
+_last_kick = [0.0]
+
+
+def kick_shorts():
+    """GitHub's own schedule for youtube-shorts hardly ever fires, so this always-running job starts it
+    at :10 and :40 (08:00-22:00 Dhaka). The Shorts job itself decides whether a story is ready."""
+    import datetime, subprocess
+    now = datetime.datetime.utcnow()
+    if not (2 <= now.hour <= 16) or now.minute % 30 not in range(10, 16) or time.time() - _last_kick[0] < 20 * 60:
+        return
+    if not os.environ.get("GH_TOKEN") or os.environ.get("FORCE_DRAFT") == "1":
+        return
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    try:
+        busy = subprocess.run(["gh", "api", f"repos/{repo}/actions/workflows/shorts.yml/runs?per_page=1",
+                               "--jq", ".workflow_runs[0] | \"\\(.status) \\(.created_at)\""],
+                              capture_output=True, text=True, timeout=60).stdout.split()
+        if busy and busy[0] != "completed":
+            _last_kick[0] = time.time(); return
+        if len(busy) > 1:
+            started = datetime.datetime.strptime(busy[1], "%Y-%m-%dT%H:%M:%SZ")
+            if (now - started).total_seconds() < 20 * 60:
+                _last_kick[0] = time.time(); return
+        subprocess.run(["gh", "workflow", "run", "shorts.yml", "-R", repo], check=True, timeout=60)
+        _last_kick[0] = time.time()
+        log("shorts: started youtube-shorts job")
+    except Exception as e:
+        log(f"shorts kick failed: {e}")
+
+
 if __name__ == "__main__":
     # One GitHub job keeps checking Telegram every 30 s for LOOP_MINUTES (GitHub's own 5-min schedule
     # is often delayed by 15-60 min), so news still goes out within about a minute.
@@ -103,6 +133,7 @@ if __name__ == "__main__":
             raise
         except Exception as e:
             log(f"run error: {e}")
+        kick_shorts()
         if time.time() + 30 > end or os.environ.get("FORCE_DRAFT") == "1" or not config().get("runner_enabled"):
             break
         time.sleep(30)
