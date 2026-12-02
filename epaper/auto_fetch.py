@@ -89,6 +89,11 @@ for p in P:
     else:
         m = re.search(r'<img[^>]+src="([^"]+)"', c); img = m.group(1) if m else None
     has = False
+    OV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'state', 'epaper_img', sid + '.jpg')  # owner's full photo: shown whole, no crop
+    if os.path.exists(OV):
+        from PIL import ImageFilter
+        im = Image.open(OV).convert('RGB'); bg = im.resize((1600, 900)).filter(ImageFilter.GaussianBlur(30))
+        im.thumbnail((1600, 900), Image.LANCZOS); bg.paste(im, ((1600 - im.width) // 2, (900 - im.height) // 2)); bg.save(f'{E}/img/{sid}.jpg', quality=92); img = None; has = True
     if img:
         try: fit(Image.open(io.BytesIO(get(img, True))), f'{E}/img/{sid}.jpg'); has = True
         except Exception as ex: print('IMGERR', sid, ex)
