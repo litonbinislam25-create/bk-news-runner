@@ -11,3 +11,5 @@ epaper/work/
 work/
 state/yt.json
 state/yt_token.enc
+state/tt.json
+state/tt_token.enc

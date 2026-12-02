@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "run | login"
+        description: "run | login | tiktok-login"
         default: "run"
       post_id:
         description: "optional: make a Short of this post id now (skips the rules)"
@@ -27,6 +27,10 @@ jobs:
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID }}
+      TT_CLIENT_KEY: ${{ secrets.TT_CLIENT_KEY }}
+      TT_CLIENT_SECRET: ${{ secrets.TT_CLIENT_SECRET }}
+      WP_USER: ${{ secrets.WP_USER }}
+      WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
       ACT: ${{ github.event.inputs.action || 'run' }}
       PID: ${{ github.event.inputs.post_id }}
     steps:
@@ -37,13 +41,18 @@ jobs:
           path: |
             state/yt.json
             state/yt_token.enc
+            state/tt.json
+            state/tt_token.enc
           key: yt-state-${{ github.run_id }}
           restore-keys: yt-state-
       - name: Sign in
         if: env.ACT == 'login'
         run: python3 bin/yt_shorts.py login
+      - name: TikTok sign in
+        if: env.ACT == 'tiktok-login'
+        run: python3 bin/tt_post.py login
       - name: Pick a story
-        if: env.ACT != 'login'
+        if: env.ACT == 'run'
         run: |
           P="$PID"; [ -z "$P" ] && P=$(python3 bin/yt_shorts.py pick | sed -n "s/^PICK://p")
           echo "Picked: ${P:-none}"; echo "PICK=$P" >> $GITHUB_ENV
@@ -54,9 +63,17 @@ jobs:
           npm i -g playwright@1.49.1 >/dev/null 2>&1
           npx -y playwright@1.49.1 install --with-deps chromium >/dev/null
           echo "NODE_PATH=$(npm root -g)" >> $GITHUB_ENV
-      - name: Make and upload
+      - name: Make video
         if: env.PICK != ''
-        run: python3 bin/yt_shorts.py make "$PICK" && python3 bin/yt_shorts.py upload "$PICK"
+        run: python3 bin/yt_shorts.py make "$PICK"
+      - name: Upload to YouTube
+        if: env.PICK != ''
+        continue-on-error: true
+        run: python3 bin/yt_shorts.py upload "$PICK"
+      - name: Post to TikTok
+        if: env.PICK != ''
+        continue-on-error: true
+        run: python3 bin/tt_post.py upload "$PICK"
       - name: Save state
         if: always()
         uses: actions/cache/save@v4
@@ -64,4 +81,6 @@ jobs:
           path: |
             state/yt.json
             state/yt_token.enc
+            state/tt.json
+            state/tt_token.enc
           key: yt-state-${{ github.run_id }}
