@@ -35,7 +35,9 @@ jobs:
       PID: ${{ github.event.inputs.post_id }}
     steps:
       - uses: actions/checkout@v4
-      - name: Restore state
+      # One-time move: the TikTok sign-in of 2026-12-02 sits in a cache made with all four files.
+      # Remove this step once a tt-state- cache exists.
+      - name: Restore TikTok sign-in (one-time move)
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -45,6 +47,23 @@ jobs:
             state/tt_token.enc
           key: yt-state-${{ github.run_id }}
           restore-keys: yt-state-
+      # The YouTube and TikTok states are cached separately: changing a cache's file list makes old caches unreadable.
+      - name: Restore YouTube state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            state/yt.json
+            state/yt_token.enc
+          key: yt-state-${{ github.run_id }}
+          restore-keys: yt-state-
+      - name: Restore TikTok state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            state/tt.json
+            state/tt_token.enc
+          key: tt-state-${{ github.run_id }}
+          restore-keys: tt-state-
       - name: Sign in
         if: env.ACT == 'login'
         run: python3 bin/yt_shorts.py login
@@ -74,13 +93,19 @@ jobs:
         if: env.PICK != ''
         continue-on-error: true
         run: python3 bin/tt_post.py upload "$PICK"
-      - name: Save state
+      - name: Save YouTube state
         if: always()
         uses: actions/cache/save@v4
         with:
           path: |
             state/yt.json
             state/yt_token.enc
+          key: yt-state-${{ github.run_id }}
+      - name: Save TikTok state
+        if: always() && hashFiles('state/tt_token.enc') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
             state/tt.json
             state/tt_token.enc
-          key: yt-state-${{ github.run_id }}
+          key: tt-state-${{ github.run_id }}

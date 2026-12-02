@@ -149,11 +149,22 @@ def upload(pid):
     opts = info.get("privacy_level_options") or ["SELF_ONLY"]
     want = "PUBLIC_TO_EVERYONE" if c["privacy"] in ("auto", "public") else "SELF_ONLY"
     privacy = want if want in opts else "SELF_ONLY"
-    init = api("/post/publish/video/init/", {
-        "post_info": {"title": caption[:2100], "privacy_level": privacy, "disable_duet": False,
-                      "disable_comment": bool(info.get("comment_disabled")), "disable_stitch": False,
-                      "video_cover_timestamp_ms": 2500},
-        "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size, "total_chunk_count": 1}}, tok)
+    try:
+        init = api("/post/publish/video/init/", {
+            "post_info": {"title": caption[:2100], "privacy_level": privacy, "disable_duet": False,
+                          "disable_comment": bool(info.get("comment_disabled")), "disable_stitch": False,
+                          "video_cover_timestamp_ms": 2500},
+            "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": size, "total_chunk_count": 1}}, tok)
+    except RuntimeError as e:
+        if "unaudited_client_can_only_post_to_private_accounts" in str(e):
+            if not st.get("told_private"):
+                owner("ℹ️ টিকটক: অডিট পাস হওয়ার আগে টিকটক শুধু প্রাইভেট অ্যাকাউন্টে পোস্ট করতে দেয়। "
+                      "তাই আপাতত টিকটক পোস্ট বন্ধ আছে, ইউটিউব চলছে।")
+                st["told_private"] = True
+                save_json(STATE_FILE, st)
+            print("tiktok: waiting for TikTok's app review (account is public)")
+            return ""
+        raise
     with open(path, "rb") as f:
         req = urllib.request.Request(init["upload_url"], data=f.read(), method="PUT", headers={
             "Content-Type": "video/mp4", "Content-Length": str(size), "Content-Range": f"bytes 0-{size-1}/{size}"})
