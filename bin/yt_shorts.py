@@ -303,6 +303,10 @@ def api(method, url, body=None, token=None, headers=None, raw=None):
 
 def upload(pid):
     c = cfg()
+    done = load_json(STATE_FILE, {"done": {}}).get("done", {})
+    if pid in done:
+        print("youtube: already uploaded", done[pid].get("video"))
+        return done[pid].get("video")
     p = http(f"{SITE}/wp-json/wp/v2/posts/{pid}?_fields=id,title,link,excerpt")
     title = nfc(strip_tags(p["title"]["rendered"])).strip()
     link = f"{SITE}/news/{pid}"
