@@ -71,7 +71,6 @@ jobs:
         run: |
           on=$(python3 -c "import json;print(json.load(open('config.json')).get('runner_enabled', False))")
           [ "$on" = "True" ] || { echo "runner disabled"; exit 0; }
-          waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/news.yml/runs?status=queued&per_page=5" --jq '.total_count' || echo 0)
-          pending=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/news.yml/runs?status=pending&per_page=5" --jq '.total_count' || echo 0)
-          if [ "$waiting" != "0" ] || [ "$pending" != "0" ]; then echo "next job already waiting"; exit 0; fi
+          # Always start the next job. A waiting scheduled run can be dropped by GitHub,
+          # which broke the chain on 2026-12-03; the concurrency group keeps only one waiting.
           gh workflow run news.yml --ref "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY"
