@@ -40,6 +40,15 @@ def epaper_button(cq, st):
         tg("answerCallbackQuery", callback_query_id=cq["id"]); return
     _, act, day = data.split(":", 2)
     msg = cq.get("message") or {}
+    import datetime as dt
+    today = (dt.datetime.utcnow() + dt.timedelta(hours=6)).date().isoformat()
+    if act in ("pub", "re") and day < today:  # 4 Dec: a button on the 3 Dec message was pressed, so 4 Dec never went online
+        tg("answerCallbackQuery", callback_query_id=cq["id"], text="এটা পুরনো দিনের পেপার।", show_alert=True)
+        if msg:
+            tg("editMessageReplyMarkup", chat_id=msg["chat"]["id"], message_id=msg["message_id"], reply_markup={"inline_keyboard": []})
+            tg("sendMessage", chat_id=msg["chat"]["id"], reply_to_message_id=msg["message_id"],
+               text="⚠️ এই বাটনটা পুরনো দিনের পেপারের, তাই কিছু করা হয়নি। আজকের পেপারের মেসেজের বাটন চাপুন।")
+        return
     if act in ("pub", "re"):
         import urllib.request as ur
         r = ur.Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/epaper.yml/dispatches",
