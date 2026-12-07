@@ -592,7 +592,10 @@ def find_duplicate(art, exclude_id=None):
             return pid, ptitle
         body = len(sh & psh) / min(len(sh), len(psh)) if sh and psh else 0
         tsim = len(tw & ptw) / min(len(tw), len(ptw)) if tw and ptw else 0
-        if body >= 0.22 or (tsim >= 0.6 and body >= 0.1):
+        # 2026-12-07: a short post sharing only a list of local leaders' names (21743) matched a new
+        # long story (21818) -> the reporter was told "already published" twice. Require overlap both ways.
+        both = len(sh & psh) / max(len(sh), len(psh)) if sh and psh else 0
+        if (body >= 0.22 and both >= 0.12) or body >= 0.5 or (tsim >= 0.6 and body >= 0.1):
             return pid, ptitle
     return None
 

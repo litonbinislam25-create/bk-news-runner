@@ -259,7 +259,10 @@ def build_article(item, s):
     rep = item.get("reporter", {})
     if s.get("link_only") or not s["lines"]:
         return {"decision": "queue", "queue_reason": "লিংকের খবর", "story": s}
-    lines = list(s["lines"])
+    # 2026-12-07: a stray app word ("Writing") on the first line became the headline -> drop lines without Bengali letters
+    lines = [l for l in s["lines"] if re.search(r"[\u0980-\u09FF]", l)]
+    if not lines:
+        return {"decision": "queue", "queue_reason": "শিরোনাম আলাদা করা যায়নি", "story": s}
     dl = parse_dateline(lines)
     title = "" if dl and dl[0] == 0 else (lines[dl[0] - 1] if dl else lines[0])  # headline = line just above the dateline
     if not title or len(title) > 120 or (title.endswith("।") and len(title) > 90):
