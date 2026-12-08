@@ -115,7 +115,7 @@ ${BJ ? `
 `;
 
 const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-03: one ad per page) // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
-  window.__pk = (window.__pk || 0);
+  window.__pk = (window.__pk || 0); const ADS = window.__ads || []; // ads not yet printed in this edition (owner 2026-12-09: each ad at most once)
   const qr = (h, tg) => { const q = Math.max(90, Math.min(220, h - 150)), c = tg ? '#229ed9' : '#1877f2';
     return [h, `<div style="height:${h}px;border:2px solid ${c};border-radius:6px;background:${tg ? '#eef8fd' : '#eef3fd'};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:10px;font-family:Lalsalu;overflow:hidden">
 <div style="color:#0d4568;font-size:${h > 300 ? 30 : 22}px;font-weight:700;line-height:1.25">${tg ? 'সবার আগে খবর পেতে<br>টেলিগ্রাম চ্যানেলে যুক্ত হোন' : 'দেশের সকল খবর জানতে<br>ফেসবুকে আমাদের ফলো করুন'}</div>
@@ -123,12 +123,11 @@ const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-0
 <div style="background:${c};color:#fff;font-size:17px;padding:3px 14px;border-radius:14px">${tg ? 't.me/banglarkhabor24news' : 'facebook · বাংলার খবর'}</div></div>`]; };
   const ad = (h, f) => [h, `<div class="ad" style="height:${h}px;display:flex;align-items:center;justify-content:center;background:#fff"><div class="lb">বিজ্ঞাপন</div><img src="${A}${f}" style="max-height:${h - 4}px;width:auto;max-width:100%;object-fit:contain"></div>`];
   const blood = w => { const h = Math.round(w * 9 / 16); return [h, `<div style="height:${h}px"><img src="${A}blood.png" style="width:100%;height:100%;display:block;border:1px solid #9e1219"></div>`]; };
-  const ADS = ['ad_sunni.jpg', 'ad_epaper.jpg', 'ad_sunni.jpg'];
   let rem = H, out = [];
   while (rem > 130) {
     const k = window.__pk++; let p;
-    if (!noAd && rem >= 600 && k % 3 !== 2) p = ad(Math.min(rem, 780), ADS[k % 3]);
-    else if (rem >= 320 && k % 2 === 0) p = blood(500);
+    if (!noAd && ADS.length && rem >= 600 && k % 3 !== 2) { p = ad(Math.min(rem, 780), ADS.shift()); noAd = true; }
+    // blood-donation banner: page 1 always carries the রক্তদান box, so not repeated here (owner 2026-12-09)
     else p = qr(Math.min(rem, 420), k % 2 === 0);
     if (p[0] > rem) p = qr(rem, true);
     out.push(p[1]); rem -= p[0] + 12;
@@ -355,7 +354,12 @@ async function renderCards(pg, n, outDir) {
   CARDPG = await br.newPage({ viewport: { width: CW, height: 1000 }, deviceScaleFactor: 2 });
   const pg = await br.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: plan.dsf || 3 });
   const outDir = E + '/out'; fs.mkdirSync(outDir, { recursive: true });
-  const setc = async html => { fs.writeFileSync(E + '/_p.html', html); await pg.goto('file://' + E + '/_p.html'); await pg.evaluate(() => document.fonts.ready); await pg.waitForTimeout(150); };
+  // promo state kept across pages (a page load resets window): ads left + rotation counter
+  const ADS0 = ['ad_sunni.jpg', 'ad_epaper.jpg'].filter(f => !plan.pages.some(p => [...(p.left || []), ...(p.right || [])].some(x => x && x.ad === f)));
+  let PS = { ads: [...ADS0], k: 0 };
+  const setc = async html => { if (pg.url().startsWith('file:')) PS = await pg.evaluate(() => ({ ads: window.__ads || [], k: window.__pk || 0 })).catch(() => PS);
+    fs.writeFileSync(E + '/_p.html', html); await pg.goto('file://' + E + '/_p.html'); await pg.evaluate(() => document.fonts.ready); await pg.waitForTimeout(150);
+    await pg.evaluate(s => { window.__ads = s.ads; window.__pk = s.k; }, PS); };
   // pass 1: cut pages 1-4
   const F = plan.F || 4, fixedP = plan.pages.filter(p => p.n <= F), cuts = {};
   for (const p of fixedP) { await setc(fixedPage(p)); Object.assign(cuts, await pg.evaluate(inFit, { N, tg: TG, promo: PROMO.toString() })); }
@@ -430,6 +434,7 @@ async function renderCards(pg, n, outDir) {
   const jumps = {}; halves.forEach((x, i) => x.its.forEach(it => { if (it.cont) jumps[it.id] = bn(F + 1 + (i >> 1)); }));
   const ks = Object.fromEntries(Object.entries(cuts).map(([k, v]) => [k, v.k])), lhs = Object.fromEntries(Object.entries(cuts).filter(([k, v]) => v.lh).map(([k, v]) => [k, v.lh]));
   const map = {};
+  await pg.evaluate(a => { window.__ads = a; window.__pk = 0; }, [...ADS0]); // pass 1 was only measuring: start ads afresh
   // pass 2 pages 1-4
   for (const p of fixedP) {
     await setc(fixedPage(p)); await pg.evaluate(inFit, { N, ks, jumps, tg: TG, promo: PROMO.toString(), lhs });
