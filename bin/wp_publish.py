@@ -595,6 +595,11 @@ def find_duplicate(art, exclude_id=None):
         # 2026-12-07: a short post sharing only a list of local leaders' names (21743) matched a new
         # long story (21818) -> the reporter was told "already published" twice. Require overlap both ways.
         both = len(sh & psh) / max(len(sh), len(psh)) if sh and psh else 0
+        # 2026-12-14: two different template stories (e.g. two candidates' nomination forms, other names /
+        # ward numbers in the headline) were taken as one. Headlines that each have their own words
+        # (names, numbers) = different stories, unless the bodies are almost the same text.
+        if len(tw - ptw) >= 2 and len(ptw - tw) >= 2 and body < 0.7:
+            continue
         if (body >= 0.22 and both >= 0.12) or body >= 0.5 or (tsim >= 0.6 and body >= 0.1):
             return pid, ptitle
     return None

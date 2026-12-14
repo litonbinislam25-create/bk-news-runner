@@ -54,6 +54,7 @@ def main():
         st = st or {"offset": 0, "pending": [], "groups": {}, "owner_chat_id": None, "reporters": {}}
         st["owner_chat_id"] = secrets().get("owner_chat_id") or os.environ.get("OWNER_CHAT_ID")
         save_json(st_path, st)
+    requeue(st)
     fetch_telegram.main()
     items = sorted(glob.glob(os.path.join(INBOX, "*", "item.json")))
     for f in items:
@@ -73,6 +74,9 @@ def main():
                         r = None; log(f"ai failed {item['id']}: {e}")
                     if r:
                         arts[i] = r
+            if item.get("allow_duplicate"):  # requeued by hand after a wrong duplicate hit
+                for a in arts:
+                    a["allow_duplicate"] = True
             # duplicates are caught in wp_publish.publish_one (sender gets a reply)
             save_json(os.path.join(d, "articles.json"), arts)
         wp_publish.main(d)
@@ -90,6 +94,46 @@ def main():
     if os.path.exists(lp):
         lines = open(lp, encoding="utf-8").read().splitlines()[-3000:]
         open(lp, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+
+
+def requeue(st):
+    """state/requeue.txt (in git): item ids wrongly skipped (e.g. false duplicate) -> publish them again.
+    Photos were deleted from done/, so they are fetched again by forwarding the reporter's message to
+    the owner chat (forwardMessage returns the photo file_id), then that copy is deleted."""
+    p = os.path.join(STATE, "requeue.txt")
+    if not os.path.exists(p):
+        return
+    seen_p = os.path.join(STATE, "requeued.json")
+    seen = load_json(seen_p, [])
+    for iid in [x.strip() for x in open(p, encoding="utf-8").read().split() if x.strip()]:
+        src = os.path.join(DONE, iid)
+        if iid in seen or not os.path.exists(os.path.join(src, "item.json")):
+            continue
+        d = os.path.join(INBOX, iid)
+        shutil.move(src, d)
+        item = load_json(os.path.join(d, "item.json"))
+        photos = []
+        for m in item.get("messages", []):
+            if not m.get("photo"):
+                continue
+            try:
+                fw = tg("forwardMessage", chat_id=st.get("owner_chat_id"), from_chat_id=item["chat_id"],
+                        message_id=m["message_id"], disable_notification=True)
+                fid = max(fw["photo"], key=lambda x: x.get("file_size", 0))["file_id"] if fw.get("photo") \
+                    else fw["document"]["file_id"]
+                tg_download(fid, os.path.join(d, m["photo"]))
+                photos.append(m["photo"])
+                try:
+                    tg("deleteMessage", chat_id=st.get("owner_chat_id"), message_id=fw["message_id"])
+                except Exception:
+                    pass
+            except Exception as e:
+                log(f"requeue photo failed {iid}: {e}")
+        item.update(status="new", attempts=0, allow_duplicate=True, photos=photos)
+        save_json(os.path.join(d, "item.json"), item)
+        seen.append(iid)
+        save_json(seen_p, seen)
+        log(f"requeued {iid} ({len(photos)} photos)")
 
 
 _last_kick = [0.0]
