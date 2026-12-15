@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "build | rebuild | publish | build_publish | recards"
+        description: "build | rebuild | redo | publish | build_publish | recards"  # redo = build same day again (same news window), ignoring the saved build
         default: "build"
       day:
         description: "edition date YYYY-MM-DD (empty = today in Bangladesh)"
