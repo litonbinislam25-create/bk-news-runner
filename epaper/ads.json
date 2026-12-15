@@ -1,0 +1,5 @@
+{
+  "_note": "Event ads: 'until' = last edition date (YYYY-MM-DD) that may carry the ad. After it the ad drops out automatically. Ads without 'until' never expire.",
+  "ad_epaper.jpg": {},
+  "ad_sunni.jpg": {"until": "2026-12-09", "event": "নারাইনপুর সুন্নী মহাসম্মেলন, ৯ ডিসেম্বর ২০২৬"}
+}

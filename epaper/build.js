@@ -114,7 +114,7 @@ ${BJ ? `
 ` : ''}
 `;
 
-const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-03: one ad per page) // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
+const PROMO0 = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-03: one ad per page) // fills empty space: Telegram / Facebook QR boxes, blood-donation banner, house ads
   window.__pk = (window.__pk || 0);
   const qr = (h, tg) => { const q = Math.max(90, Math.min(220, h - 150)), c = tg ? '#229ed9' : '#1877f2';
     return [h, `<div style="height:${h}px;border:2px solid ${c};border-radius:6px;background:${tg ? '#eef8fd' : '#eef3fd'};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:10px;font-family:Lalsalu;overflow:hidden">
@@ -123,11 +123,11 @@ const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-0
 <div style="background:${c};color:#fff;font-size:17px;padding:3px 14px;border-radius:14px">${tg ? 't.me/banglarkhabor24news' : 'facebook · বাংলার খবর'}</div></div>`]; };
   const ad = (h, f) => [h, `<div class="ad" style="height:${h}px;display:flex;align-items:center;justify-content:center;background:#fff"><div class="lb">বিজ্ঞাপন</div><img src="${A}${f}" style="max-height:${h - 4}px;width:auto;max-width:100%;object-fit:contain"></div>`];
   const blood = w => { const h = Math.round(w * 9 / 16); return [h, `<div style="height:${h}px"><img src="${A}blood.png" style="width:100%;height:100%;display:block;border:1px solid #9e1219"></div>`]; };
-  const ADS = ['ad_sunni.jpg', 'ad_epaper.jpg', 'ad_sunni.jpg'];
+  const ADS = __ADS__; // filled from ads.json: expired event ads removed (owner 2026-12-15)
   let rem = H, out = [];
   while (rem > 130) {
     const k = window.__pk++; let p;
-    if (!noAd && rem >= 600 && k % 3 !== 2) p = ad(Math.min(rem, 780), ADS[k % 3]);
+    if (!noAd && ADS.length && rem >= 600 && k % 3 !== 2) p = ad(Math.min(rem, 780), ADS[k % ADS.length]);
     else if (rem >= 320 && k % 2 === 0) p = blood(500);
     else p = qr(Math.min(rem, 420), k % 2 === 0);
     if (p[0] > rem) p = qr(rem, true);
@@ -135,6 +135,10 @@ const PROMO = (H, A, noAd) => { // noAd: page already has an ad (owner 2026-12-0
   }
   return out.map((x, i) => `<div class="promo" style="margin-top:${i ? 12 : 0}px">${x}</div>`).join('');
 };
+const ADJ = JSON.parse(fs.readFileSync(__dirname + '/ads.json')), EDD = plan.date.split('.').reverse().join('-');
+const ADS_LIVE = ['ad_sunni.jpg', 'ad_epaper.jpg', 'ad_sunni.jpg'];
+const adOk = f => !(ADJ[f] && ADJ[f].until && EDD > ADJ[f].until); ADS_LIVE.splice(0, 9, ...ADS_LIVE.filter(adOk));
+const PROMO = { toString: () => PROMO0.toString().replace('__ADS__', JSON.stringify(ADS_LIVE)) };
 const FIXH = `window.fitAll=function(){
 const m=document.createElement('span');m.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font-family:Lalsalu;font-weight:700;font-size:50px;-webkit-text-stroke:.5px';document.body.appendChild(m);
 const wid=t=>{m.textContent=t;return m.offsetWidth};
@@ -173,7 +177,7 @@ function storyHTML(id, o) { // o: {hs, img, cont, sep, thumb, lead}
   return `<div class="st${o.sep ? ' sep' : ''}${o.lead ? ' leadst' : ''}" data-id="${id}" data-kind="${o.kind}">${top}<div class="bd"></div></div>`;
 }
 const adHTML = (f, sep) => `<div class="ad"><div class="lb">বিজ্ঞাপন</div><img src="file://${A}/${f}"></div>`;
-const colHTML = (items, w, hs, thumb) => `<div class="col" style="width:${w}px">${items.map((it, i) => it.ad ? adHTML(it.ad, i > 0) : storyHTML(it.replace('!', ''), { hs, thumb, img: !it.endsWith('!'), sep: i > 0, kind: 'a' })).join('')}</div>`;
+const colHTML = (items, w, hs, thumb) => `<div class="col" style="width:${w}px">${items.filter(it => !it.ad || adOk(it.ad)).map((it, i) => it.ad ? adHTML(it.ad, i > 0) : storyHTML(it.replace('!', ''), { hs, thumb, img: !it.endsWith('!'), sep: i > 0, kind: 'a' })).join('')}</div>`;
 
 const WM = [[80, 420], [470, 820], [120, 1180]].map(([x, y]) => `<img class="wm" style="left:${x}px;top:${y}px" src="file://${A}/wm.png">`).join('');
 const BLOOD = `<div class="blood"><div class="tp"><div class="s">দৈনিক বাংলার খবর ২৪ · নতুন বিভাগ</div><div class="t">🩸 এক ব্যাগ রক্ত, একটি জীবন</div><div class="d">মাধবপুরের সকল রক্তদান সংগঠন ও স্বেচ্ছাসেবী রক্তদাতাদের এক জায়গায় আনতে চালু হলো <b>“রক্তদান”</b> বিভাগ</div></div><div class="bx"><div><div class="h">🏥 সংগঠনের তথ্য দিন</div><img src="file://${A}/qr_org.png">সভাপতি/সম্পাদক পূরণ করবেন<br>banglarkhabor24.com/blood-org-form</div><div><div class="h">🩸 রক্তদাতা হিসেবে যুক্ত হোন</div><img src="file://${A}/qr_donor.png">প্রত্যেক সদস্য নিজে পূরণ করবেন<br>banglarkhabor24.com/blood-donor-form</div></div><div class="ck">✅ সময় লাগবে মাত্র ১-২ মিনিট &nbsp; ✅ আপনার সম্মতি ছাড়া কোনো তথ্য প্রকাশ করা হবে না</div><div class="ft">কিউআর কোড স্ক্যান করে ফর্ম পূরণ করুন<span>হোয়াটসঅ্যাপ: ০১৭৬৫৩৫৯২২৫</span></div></div>`;

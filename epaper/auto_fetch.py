@@ -142,6 +142,10 @@ def secname(ms, dflt):
     if ms and len(set(ks)) == 1 and ks[0] in ('জাতীয়', 'আন্তর্জাতিক', 'সারাদেশ', 'খেলা', 'বিনোদন'): return ks[0]
     return dflt
 AD = ['ad_epaper.jpg', None, 'ad_sunni.jpg']  # page 3 has no ad (owner 2026-11-23); ad_jamia.jpg not used
+# owner 2026-12-15: event ads expire after their date (epaper/ads.json 'until'); expired ad -> page gets stories instead
+ADJ = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ads.json')))
+def ad_live(f): u = (ADJ.get(f) or {}).get('until'); return not u or D.isoformat() <= u
+AD = [a if a and ad_live(a) else None for a in AD]
 pages = [{'n': 1, 'sec': 'প্রথম পাতা', 'lead': lead[0]['id'], 'right': [m['id'] for m in right], 'lead2': bool(lead2)}]
 for i, (ms, dflt) in enumerate([(p2, 'হবিগঞ্জ'), (p3, 'জাতীয়'), (p4, 'সারাদেশ')]):
     if not ms: ms = []
