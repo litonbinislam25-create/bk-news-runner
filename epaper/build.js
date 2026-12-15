@@ -11,6 +11,7 @@ const LW = Math.round((W - 2 * PX - GAP) * 0.55), RW = W - 2 * PX - GAP - LW, HA
 // owner 2026-12-02: whole of December = বিজয়ের মাস theme (red-green touches); reverts by itself in January. EP_THEME=plain|bijoy overrides.
 const BJ = process.env.EP_THEME ? process.env.EP_THEME === 'bijoy' : plan.date.split('.')[1] === '12';
 const BJD = +plan.date.split('.')[0], BJY = +plan.date.split('.')[2] - 1971;
+const BJDAY = BJ && BJD === 16, BJBH = 184; // 16 Dec: Victory Day banner on page 1
 const FLAG = (w = 30) => `<svg width="${w}" height="${w * 0.6}" viewBox="0 0 10 6" style="vertical-align:-2px;border:1px solid rgba(255,255,255,.7)"><rect width="10" height="6" fill="#006a4e"/><circle cx="4.5" cy="3" r="2" fill="#f42a41"/></svg>`;
 const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -101,6 +102,14 @@ ${BJ ? `
 .hdr .sec .bjt{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;margin-left:14px;font-size:15px;color:#fff;background:var(--green);border-radius:3px;padding:3px 10px;border-right:5px solid var(--fred)}
 .foot{border-top:2px solid var(--green)}
 .foot .bjf{color:var(--green)}
+.bjban{margin:0 ${PX}px;height:${BJBH}px;position:relative;overflow:hidden;border-radius:4px 4px 0 0}
+.bjban .art{position:absolute;left:0;top:0}
+${BJDAY ? '.leadst figure img{aspect-ratio:2.2/1}.blood .bx img{width:104px;height:104px}.blood .tp{padding-top:6px;padding-bottom:6px}' : ''}
+.bjban .tx{position:absolute;left:270px;right:150px;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff}
+.bjban .k{display:flex;align-items:center;gap:10px;font-size:17px;color:#ffe9a8;letter-spacing:.5px}
+.bjban .h{font-size:70px;line-height:1.08;font-weight:700;color:#fff;text-shadow:0 3px 0 #b0101f,0 6px 14px rgba(0,0,0,.35);-webkit-text-stroke:1px #fff}
+.bjban .s{font-size:22px;margin-top:2px}.bjban .s b{color:#ffd34d}
+.bjban .w{font-size:15px;margin-top:4px;background:rgba(0,0,0,.22);padding:3px 14px;border-radius:14px;color:#f3f3f3}
 .lead{position:relative;background:linear-gradient(180deg,#fff6f6,#fff);border-left:8px solid var(--red);border-right:8px solid var(--green);padding:8px 16px 12px}
 .lead .lbar{display:flex;align-items:center;gap:10px;margin-bottom:4px}
 .lead .lbar .lp{background:var(--green);color:#fff;font-weight:700;font-size:17px;padding:3px 12px;border-radius:3px}
@@ -154,14 +163,36 @@ for(const e of document.querySelectorAll('[data-fit]')){
 m.remove()}`;
 const HEAD = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style><script>${FIXH}</script></head><body>`;
 const qr = 'file://' + A + '/qr_fb.png', logo = 'file://' + A + (BJ ? '/logo_bijoy.jpg' : '/logo.jpg');
+// owner 2026-12-16: big Victory Day banner on page 1, only on 16 December (original drawing: sun, memorial-style triangles, flag)
+const BJBANNER = () => {
+  const tri = [0, 1, 2, 3, 4, 5, 6].map(i => { const w = 26 + i * 30, t = 18 + i * 15; return `<polygon points="${130 - w / 2},${BJBH - 14} 130,${t} ${130 + w / 2},${BJBH - 14}" fill="none" stroke="#fff" stroke-width="${i === 0 ? 3.4 : 2.4}" stroke-opacity="${1 - i * .1}"/>`; }).join('');
+  const rays = Array.from({ length: 24 }, (_, i) => { const a = i * 15 * Math.PI / 180; return `<line x1="${130 + Math.cos(a) * 80}" y1="${100 + Math.sin(a) * 80}" x2="${130 + Math.cos(a) * 140}" y2="${100 + Math.sin(a) * 140}" stroke="#ffd34d" stroke-opacity=".22" stroke-width="5"/>`; }).join('');
+  const bird = (x, y, s) => `<path d="M${x},${y} q${6 * s},${-7 * s} ${12 * s},0 q${6 * s},${-7 * s} ${12 * s},0" fill="none" stroke="#fff" stroke-width="2" stroke-opacity=".85"/>`;
+  const petals = (cx, cy, r, c) => Array.from({ length: 8 }, (_, i) => `<ellipse cx="${cx}" cy="${cy - r}" rx="${r * .45}" ry="${r}" fill="${c}" transform="rotate(${i * 45} ${cx} ${cy})"/>`).join('') + `<circle cx="${cx}" cy="${cy}" r="${r * .45}" fill="#ffd34d"/>`;
+  return `<div class="bjban z"><svg class="art" viewBox="0 0 1035 ${BJBH}" preserveAspectRatio="none" width="1035" height="${BJBH}">
+<defs><linearGradient id="bjg" x1="0" x2="1"><stop offset="0" stop-color="#00543d"/><stop offset=".5" stop-color="#006a4e"/><stop offset="1" stop-color="#00543d"/></linearGradient>
+<radialGradient id="bjs"><stop offset="0" stop-color="#ff4b5c"/><stop offset="1" stop-color="#c8102e"/></radialGradient>
+<linearGradient id="bjf" x1="0" x2="1"><stop offset="0" stop-color="#006a4e"/><stop offset=".5" stop-color="#0a8a63"/><stop offset="1" stop-color="#006a4e"/></linearGradient></defs>
+<rect width="1035" height="${BJBH}" fill="url(#bjg)"/>
+<g opacity=".08">${Array.from({ length: 30 }, (_, i) => `<circle cx="${i * 37}" cy="${(i * 53) % BJBH}" r="${6 + (i % 4) * 3}" fill="#fff"/>`).join('')}</g>
+${rays}<circle cx="130" cy="100" r="70" fill="url(#bjs)"/>${tri}
+<rect x="0" y="${BJBH - 14}" width="262" height="14" fill="#003d2c"/>
+${petals(30, 160, 11, '#f42a41')}${petals(232, 162, 10, '#f42a41')}${petals(252, 146, 7, '#ff6b7a')}
+${bird(250, 40, 1)}${bird(280, 58, .8)}${bird(232, 66, .7)}
+<g transform="translate(902,18)"><rect x="0" y="0" width="5" height="160" fill="#e8e2c8"/><circle cx="2.5" cy="0" r="5" fill="#ffd34d"/>
+<path d="M5,8 C40,-4 70,22 110,10 L110,78 C70,90 40,64 5,76 Z" fill="url(#bjf)" stroke="#fff" stroke-width="1.5"/><circle cx="52" cy="44" r="19" fill="#f42a41"/></g>
+${bird(830, 46, .9)}${bird(860, 30, .7)}
+</svg>
+<div class="tx"><div class="k">${FLAG(30)} ১৬ ডিসেম্বর ১৯৭১ — ১৬ ডিসেম্বর ${bn(+plan.date.split('.')[2])} ${FLAG(30)}</div><div class="h">মহান বিজয় দিবস</div><div class="s">বিজয়ের <b>${bn(BJY)} বছর</b> · লাখো শহীদের রক্তে কেনা স্বাধীনতা</div><div class="w">দৈনিক বাংলার খবর ২৪ পরিবারের পক্ষ থেকে সবাইকে বিজয়ের শুভেচ্ছা</div></div></div><div class="bjstripe z" style="margin:0 ${PX}px"></div>`;
+};
 const BJMID = () => FLAG(26) + (BJD < 16 ? ` বিজয়ের ${bn(BJY)} বছর · বিজয় দিবসের আর <b>${bn(16 - BJD)} দিন</b>` : BJD === 16 ? ' আজ <b>মহান বিজয় দিবস</b> · বীর শহীদদের প্রতি বিনম্র শ্রদ্ধা' : ` মহান বিজয়ের মাস · বিজয়ের <b>${bn(BJY)} বছর</b>`);
 function header(n, sec) {
   if (n === 1) return `<div class="band z"><div class="l"><span class="pill">ই-পেপার</span><br>অনলাইন সংস্করণ · মোট ${bn(TOTALP)} পৃষ্ঠা<br>banglarkhabor24.com${BJ ? `<br><span class="bj">${FLAG(28)} মহান বিজয়ের মাস</span>` : ''}</div><img class="logo" src="${logo}"><div class="r"><span>দেশের সকল খবর জানতে<br><b style="font-size:21px;font-weight:400">ফেসবুকে আমাদের ফলো করুন</b><br><i class="pill" style="font-style:normal;margin-top:6px">QR কোডটি স্ক্যান করুন ➜</i></span><div class="qb"><img src="${qr}">f বাংলার খবর</div></div></div>${BJ ? '<div class="bjstripe z"></div>' : ''}
-<div class="dstrip z"><span>${plan.dateBn2}</span><span class="mid">${BJ ? BJMID() : 'সত্যের সন্ধানে অক্লান্ত'}</span><span>${plan.bangla} বঙ্গাব্দ</span></div>`;
+<div class="dstrip z"><span>${plan.dateBn2}</span><span class="mid">${BJ ? BJMID() : 'সত্যের সন্ধানে অক্লান্ত'}</span><span>${plan.bangla} বঙ্গাব্দ</span></div>${BJDAY ? BJBANNER() : ''}`;
   return `<div class="hdr z"><div class="lg"><img src="${logo}"></div><div class="sec">${sec}${BJ ? `<span class="bjt">${FLAG(22)} বিজয়ের মাস</span>` : ''}</div><div class="r"><div>${plan.dateBn2}<br>পৃষ্ঠা ${bn(n)}<br><span class="pill">ফেসবুকে ফলো করতে স্ক্যান করুন ➜</span></div><img src="${qr}"></div></div>`;
 }
 const foot = n => `<div class="foot z"><span>দৈনিক বাংলার খবর ২৪${BJ ? ' · <span class="bjf">বিজয়ের মাস ডিসেম্বর</span>' : ''}</span><span>পৃষ্ঠা ${bn(n)}</span><span>${plan.dateBn2}</span></div>`;
-const bodyTop = n => n === 1 ? 160 + 38 + 14 + (BJ ? 7 : 0) : 100 + 16 + (BJ ? 4 : 0);
+const bodyTop = n => n === 1 ? 160 + 38 + 14 + (BJ ? 7 : 0) + (BJDAY ? BJBH + 7 + 10 : 0) : 100 + 16 + (BJ ? 4 : 0);
 const bodyBot = n => n === 1 && !plan.pages[0].lead2 ? H - 44 - 84 - 16 : H - 46;
 const imgsrc = id => 'file://' + E + '/img/' + id + '.jpg';
 const ORD = ['', 'প্রথম', 'দ্বিতীয়', 'তৃতীয়', 'চতুর্থ'];
@@ -186,7 +217,7 @@ function fixedPage(p) { // pages 1-4
   let inner;
   if (p.n === 1) {
     const L = N[p.lead];
-    inner = `<div class="body" style="top:${top}px;height:${bot - top}px;flex-direction:column;gap:0"><div class="lead" id="lh">${BJ ? `<div class="lbar"><span class="lp">আজকের প্রধান খবর</span>${L.kick ? `<div class="kk">${L.kick}</div>` : ''}</div>` : (L.kick ? `<div class="kk">${L.kick}</div>` : '')}<h1 data-fit="fill" data-max="96" data-min="56">${esc(L.title)}</h1></div>
+    inner = `<div class="body" style="top:${top}px;height:${bot - top}px;flex-direction:column;gap:0"><div class="lead" id="lh">${BJ ? `<div class="lbar"><span class="lp">আজকের প্রধান খবর</span>${L.kick ? `<div class="kk">${L.kick}</div>` : ''}</div>` : (L.kick ? `<div class="kk">${L.kick}</div>` : '')}<h1 data-fit="fill" data-max="${BJDAY ? 76 : 96}" data-min="56">${esc(L.title)}</h1></div>
 <div style="display:flex;gap:${GAP}px;flex:1;min-height:0;border-top:2px solid #222;padding-top:14px"><div class="col" style="width:${HALF}px">${storyHTML(p.lead, { hs: 0, img: true, lead: true, kind: 'lead' })}${BLOOD}</div>${p.lead2 ? `<div class="col" style="width:${HALF}px">${storyHTML(p.right[0].replace('!', ''), { hs: 34, hmax: 44, img: !p.right[0].endsWith('!'), kind: 'a' })}${p.right.slice(1).map(it => storyHTML(it.replace('!', ''), { hs: 29, thumb: true, img: !it.endsWith('!'), sep: true, kind: 'a' })).join('')}</div>` : colHTML(p.right, HALF, 29, true)}</div></div>
 ${p.lead2 ? '' : `<div class="adband z"><span class="tg">বিজ্ঞাপন</span><div style="flex:1"><div class="nm">বাবুল সিসিটিভি অ্যান্ড নেটওয়ার্ক</div><div class="ad2">আপনার সুরক্ষার জন্য সকল প্রকার সিসিটিভি ও নেটওয়ার্ক সার্ভিস এখানে · ঠিকানা: নোয়াপাড়া মধ্যবাজার, মাধবপুর, হবিগঞ্জ</div></div><div class="ph">০১৭১১-৬৭২৭০২</div></div>`}`;
   } else inner = `<div class="body" style="top:${top}px;height:${bot - top}px">${colHTML(p.left, HALF, 32)}${colHTML(p.right, HALF, 32)}</div>`;
