@@ -24,8 +24,8 @@ SCOPE = "https://www.googleapis.com/auth/youtube"
 
 DEFAULTS = {
     "enabled": True,
-    "privacy": "private",            # "public" only after Google's API audit has passed
-    "max_per_day": 6,                # YouTube's free quota allows about 6 uploads a day
+    "privacy": "public",             # Google (2026-12-02): no audit needed for public API uploads
+    "max_per_day": 30,               # uploads now cost 1 unit in a separate 100/day bucket; 30 min gap is the real limit
     "min_gap_minutes": 30,
     "day_start_hour": 8, "day_end_hour": 22,
     "min_age_minutes": 20,           # give editors time to fix a fresh story first
@@ -331,8 +331,18 @@ def upload(pid):
     st = load_json(STATE_FILE, {"done": {}, "skipped": {}})
     st["done"][pid] = {"video": vid, "at": time.time(), "day": local_now().strftime("%Y-%m-%d")}
     save_json(STATE_FILE, st)
-    log(f"yt: uploaded {pid} -> {vid} ({c['privacy']})")
-    owner(f"🎬 ইউটিউব শর্টস আপলোড হয়েছে ({'প্রাইভেট' if c['privacy'] != 'public' else 'পাবলিক'}):\n{title}\nhttps://youtube.com/shorts/{vid}")
+    real = c["privacy"]
+    try:
+        time.sleep(15)
+        it = api("GET", f"https://www.googleapis.com/youtube/v3/videos?part=status&id={vid}", token=tok).get("items") or []
+        real = it[0]["status"]["privacyStatus"] if it else real
+    except Exception as e:
+        log(f"yt: status check failed: {e}")
+    log(f"yt: uploaded {pid} -> {vid} (asked {c['privacy']}, now {real})")
+    print("PRIVACY:" + real)
+    word = {"public": "পাবলিক", "private": "প্রাইভেট", "unlisted": "আনলিস্টেড"}.get(real, real)
+    warn = "" if real == c["privacy"] else "\n⚠️ পাবলিক চাওয়া হয়েছিল, কিন্তু ইউটিউব এটি প্রাইভেট রেখেছে। YouTube Studio-তে দেখুন।"
+    owner(f"🎬 ইউটিউব শর্টস আপলোড হয়েছে ({word}):\n{title}\nhttps://youtube.com/shorts/{vid}{warn}")
     return vid
 
 
@@ -344,5 +354,14 @@ if __name__ == "__main__":
         print(make(sys.argv[2]))
     elif cmd == "upload":
         print(upload(sys.argv[2]))
+    elif cmd == "publish-old":   # make earlier private Shorts public (videos.update, 50 units each)
+        tok = access_token()
+        for pid, v in load_json(STATE_FILE, {"done": {}}).get("done", {}).items():
+            it = api("GET", f"https://www.googleapis.com/youtube/v3/videos?part=status&id={v['video']}", token=tok).get("items") or []
+            if not it or it[0]["status"]["privacyStatus"] == "public":
+                continue
+            stt = dict(it[0]["status"]); stt["privacyStatus"] = "public"
+            api("PUT", "https://www.googleapis.com/youtube/v3/videos?part=status", body={"id": v["video"], "status": stt}, token=tok)
+            print("made public", pid, v["video"])
     elif cmd == "login":
         login()

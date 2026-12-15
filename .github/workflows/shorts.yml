@@ -1,6 +1,6 @@
 name: youtube-shorts
 # Safe local reporter news -> 12 s YouTube Short made from the site's own photocard (own original news sound).
-# At most one per run, max 4 a day (rules in bin/yt_shorts.py, overridable in config.json "youtube").
+# At most one per run, 30 min gap, uploaded public (rules in bin/yt_shorts.py, overridable in config.json "youtube").
 # action=login: Google sign-in; the code arrives in the owner's Telegram, approve it on google.com/device.
 on:
   schedule:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "run | login | tiktok-login"
+        description: "run | login | tiktok-login | publish-old"
         default: "run"
       post_id:
         description: "optional: make a Short of this post id now (skips the rules)"
@@ -55,6 +55,9 @@ jobs:
       - name: Sign in
         if: env.ACT == 'login'
         run: python3 bin/yt_shorts.py login
+      - name: Make earlier private Shorts public
+        if: env.ACT == 'publish-old'
+        run: python3 bin/yt_shorts.py publish-old
       - name: TikTok sign in
         if: env.ACT == 'tiktok-login'
         run: python3 bin/tt_post.py login
