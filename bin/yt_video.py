@@ -1,19 +1,21 @@
 """বাংলার খবর -> YouTube: uploads the finished news videos made in the "নিউজ ভিডিও এডিটিং" project.
 
 Each video arrives as its own branch  ytq/<YYYYmmdd-HHMM>-<slug>  holding
-  job/meta.json   {"kind": "full"|"short", "title", "description", "tags": [...]}
+  job/meta.json   {"kind": "full"|"short"|"thumb"|"channel", "title", "description", "tags": [...],
+                   "channel_ok": true only for safe stories, "tg_summary": optional channel caption text}
   job/video.mp4   1920x1080 (full) or 1080x1920 under 60 s (short)
   job/thumb.jpg   optional, full videos only
 The workflow youtube-video runs on every push to ytq/** and every 3 hours. Oldest branch first.
-After a good upload the branch is deleted and the link goes to the owner's Telegram.
+After a good upload the branch is deleted and the link goes to the owner's Telegram;
+a full video with channel_ok=true is also posted (45 MB copy, thumbnail, caption) to the public channel.
 When the day's quota is used up the rest stay queued for the next run (no message).
 Sign-in is shared with youtube-shorts (state/yt_token.enc), nothing is stored here.
 
   python3 bin/yt_video.py queue
 """
-import json, os, sys, time, subprocess
+import json, os, sys, time, subprocess, uuid, html
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import ROOT, STATE, load_json, save_json, log, config, local_now
+from common import ROOT, STATE, load_json, save_json, log, config, local_now, http, secrets
 import yt_shorts as Y
 
 STATE_FILE = os.path.join(STATE, "ytv.json")
@@ -45,6 +47,51 @@ def set_thumb(vid, path, portrait, tok):
         return ""
     except Exception as e:
         return str(e)[:400]
+
+
+def probe(path, what):
+    return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0" if what != "duration" else "v:0",
+                           "-show_entries", f"stream={what}" if what != "duration" else "format=duration",
+                           "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip().split(",")[0]
+
+
+def channel_video(d, m, yt_link):
+    """Full video -> public Telegram channel (bot uploads are capped at 50 MB, so a 45 MB copy is made).
+    OWNER RULE (wp_publish.py): nothing risky goes to the channel; only meta channel_ok=true is posted."""
+    ch = config().get("telegram_channel")
+    if not ch or not m.get("channel_ok"):
+        note(f"CHANNEL skip (channel_ok={m.get('channel_ok')})")
+        return
+    src = os.path.join(d, "video.mp4")
+    dur = float(probe(src, "duration") or 0) or 1
+    small = os.path.join(d, "tg.mp4")
+    vb = max(600, int(45 * 8 * 1000 / dur) - 140)   # kbit/s
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-c:v", "libx264", "-preset", "veryfast",
+                    "-b:v", f"{vb}k", "-maxrate", f"{int(vb*1.2)}k", "-bufsize", f"{vb*2}k", "-vf", "scale=-2:720",
+                    "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", small], check=True, timeout=1800)
+    th = os.path.join(d, "thumb.jpg")
+    tsmall = os.path.join(d, "tg_thumb.jpg")
+    if os.path.exists(th):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", th, "-vf", "scale=320:-2", "-q:v", "4", tsmall], check=True)
+    esc = html.escape
+    summary = (m.get("tg_summary") or m["description"].split("\n\n")[0]).strip()
+    cap = (f"<b>{esc(m['title'])}</b>\n\n{esc(summary)}"[:820] +
+           f"\n\n▶️ ইউটিউবে দেখুন: {yt_link}\n🌐 https://banglarkhabor24.com")
+    tok = secrets()["telegram_bot_token"]
+    b = uuid.uuid4().hex
+    parts = []
+    fields = {"chat_id": ch, "caption": cap, "parse_mode": "HTML", "supports_streaming": "true",
+              "width": probe(small, "width"), "height": probe(small, "height"), "duration": str(int(dur))}
+    for k, v in fields.items():
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    files = [("video", small, "video/mp4")] + ([("thumbnail", tsmall, "image/jpeg")] if os.path.exists(tsmall) else [])
+    for k, f, ct in files:
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(f)}"\r\n'
+                     f'Content-Type: {ct}\r\n\r\n'.encode() + open(f, "rb").read() + b"\r\n")
+    parts.append(f"--{b}--\r\n".encode())
+    res = http(f"https://api.telegram.org/bot{tok}/sendVideo", data=b"".join(parts),
+               headers={"Content-Type": f"multipart/form-data; boundary={b}"}, timeout=600)
+    note(f"CHANNEL posted msg {res.get('result', {}).get('message_id')} ({os.path.getsize(small)//1000000} MB)")
 
 
 def thumb_hint(err):
@@ -87,6 +134,10 @@ def upload_one(br):
     m = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
     if m.get("kind") == "thumb":
         return thumb_job(br, d, m)
+    if m.get("kind") == "channel":            # post an already uploaded full video to the channel
+        channel_video(d, m, m["yt_link"])
+        git("push", "origin", "--delete", br, check=False)
+        return "channel"
     short = m.get("kind") == "short"
     title = m["title"].strip()
     if short and "#Shorts" not in title:
@@ -126,6 +177,12 @@ def upload_one(br):
     word = {"public": "পাবলিক", "private": "প্রাইভেট", "unlisted": "আনলিস্টেড"}.get(real, real)
     Y.owner(f"🎬 ইউটিউবে {'রিলস' if short else 'ফুল ভিডিও'} আপলোড হয়েছে ({word}):\n{m['title']}\n{link}")
     note(f"UPLOAD {br} {vid} {real}")
+    if not short:
+        try:
+            channel_video(d, m, link)
+        except Exception as e:
+            note(f"CHANNEL FAIL {str(e)[:300]}")
+            Y.owner(f"⚠️ টেলিগ্রাম চ্যানেলে ফুল ভিডিও পোস্ট হয়নি: {m['title']}\n{str(e)[:200]}")
     git("push", "origin", "--delete", br, check=False)
     return vid
 
