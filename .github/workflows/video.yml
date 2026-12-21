@@ -39,8 +39,18 @@ jobs:
           path: state/ytv.json
           key: ytv-state-${{ github.run_id }}
           restore-keys: ytv-state-
+      - name: Tools
+        run: which ffmpeg >/dev/null || (sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null)
       - name: Upload queued videos
         run: python3 bin/yt_video.py queue
+      - name: Publish result (branch ytv-log, no secrets)
+        if: always() && hashFiles('work/ytv_result.txt') != ''
+        run: |
+          cp work/ytv_result.txt /tmp/r.txt
+          git config user.name "Banglar Khabor Runner"; git config user.email "runner@users.noreply.github.com"
+          if git fetch -q --depth 1 origin ytv-log; then git checkout -q -B ytv-log FETCH_HEAD; else git checkout -q --orphan ytv-log; git rm -rqf .; fi
+          cat /tmp/r.txt >> result.log; tail -n 300 result.log > t && mv t result.log
+          git add result.log && git commit -qm "result" && git push -q origin ytv-log
       - name: Save video state
         if: always() && hashFiles('state/ytv.json') != ''
         uses: actions/cache/save@v4

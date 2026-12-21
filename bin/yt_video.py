@@ -17,6 +17,41 @@ from common import ROOT, STATE, load_json, save_json, log, config, local_now
 import yt_shorts as Y
 
 STATE_FILE = os.path.join(STATE, "ytv.json")
+RESULT = os.path.join(ROOT, "work", "ytv_result.txt")   # published to branch ytv-log by the workflow (no secrets)
+
+
+def note(line):
+    os.makedirs(os.path.dirname(RESULT), exist_ok=True)
+    with open(RESULT, "a", encoding="utf-8") as f:
+        f.write(f"{local_now().strftime('%Y-%m-%d %H:%M')} {line}\n")
+    log("ytv: " + line)
+
+
+def fit_jpeg(src, portrait):
+    """YouTube wants a JPEG under 2 MB; 1280x720 (or 720x1280 for a reel)."""
+    out = src + ".yt.jpg"
+    size = "720:1280" if portrait else "1280:720"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf",
+                    f"scale={size}:force_original_aspect_ratio=increase,crop={size}", "-q:v", "3", out], check=True)
+    return out
+
+
+def set_thumb(vid, path, portrait, tok):
+    """Returns '' on success, else YouTube's own reason."""
+    try:
+        img = open(fit_jpeg(path, portrait), "rb").read()
+        Y.api("POST", f"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={vid}&uploadType=media",
+              raw=img, token=tok, headers={"Content-Type": "image/jpeg", "Content-Length": str(len(img))})
+        return ""
+    except Exception as e:
+        return str(e)[:400]
+
+
+def thumb_hint(err):
+    if "forbidden" in err.lower() or "permission" in err.lower() or " 403" in err:
+        return ("\nকারণ সম্ভবত: চ্যানেলের ফোন যাচাই করা নেই। https://www.youtube.com/verify খুলে ফোন নম্বর দিয়ে "
+                "যাচাই করুন (এক মিনিটের কাজ), তারপর আমাকে জানান।")
+    return ""
 WORK = os.path.join(ROOT, "work", "ytq")
 DEFAULTS = {"enabled": True, "max_per_day": 6}
 
@@ -44,11 +79,14 @@ def upload_one(br):
     d = os.path.join(WORK, br.replace("/", "_"))
     os.makedirs(d, exist_ok=True)
     git("fetch", "--depth", "1", "origin", f"refs/heads/{br}:refs/remotes/origin/{br}")
-    for f in ("meta.json", "video.mp4", "thumb.jpg"):
-        r = subprocess.run(["git", "show", f"origin/{br}:job/{f}"], cwd=ROOT, capture_output=True)
+    names = git("ls-tree", "--name-only", f"origin/{br}", "job/").split()
+    for f in names:
+        r = subprocess.run(["git", "show", f"origin/{br}:{f}"], cwd=ROOT, capture_output=True)
         if r.returncode == 0:
-            open(os.path.join(d, f), "wb").write(r.stdout)
+            open(os.path.join(d, os.path.basename(f)), "wb").write(r.stdout)
     m = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
+    if m.get("kind") == "thumb":
+        return thumb_job(br, d, m)
     short = m.get("kind") == "short"
     title = m["title"].strip()
     if short and "#Shorts" not in title:
@@ -72,13 +110,11 @@ def upload_one(br):
     with open(path, "rb") as f:
         vid = Y.api("PUT", loc, raw=f.read(), token=tok, headers={"Content-Type": "video/mp4"})["id"]
     th = os.path.join(d, "thumb.jpg")
-    if not short and os.path.exists(th):
-        try:
-            Y.api("POST", f"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={vid}",
-                  raw=open(th, "rb").read(), token=tok, headers={"Content-Type": "image/jpeg"})
-        except Exception as e:
-            log(f"ytv: thumbnail failed {vid}: {e}")
-            Y.owner(f"⚠️ থাম্বনেইল বসানো যায়নি ({vid}). YouTube Studio-তে হাতে দিন।")
+    if os.path.exists(th):
+        err = set_thumb(vid, th, short, tok)
+        note(f"THUMB {vid} {'OK' if not err else 'FAIL ' + err}")
+        if err:
+            Y.owner(f"⚠️ থাম্বনেইল বসানো যায়নি ({vid}).{thumb_hint(err)}")
     real = meta["status"]["privacyStatus"]
     try:
         time.sleep(10)
@@ -89,8 +125,38 @@ def upload_one(br):
     link = f"https://youtube.com/shorts/{vid}" if short else f"https://youtu.be/{vid}"
     word = {"public": "পাবলিক", "private": "প্রাইভেট", "unlisted": "আনলিস্টেড"}.get(real, real)
     Y.owner(f"🎬 ইউটিউবে {'রিলস' if short else 'ফুল ভিডিও'} আপলোড হয়েছে ({word}):\n{m['title']}\n{link}")
+    note(f"UPLOAD {br} {vid} {real}")
     git("push", "origin", "--delete", br, check=False)
     return vid
+
+
+def uploads(tok, n=25):
+    ch = Y.api("GET", "https://www.googleapis.com/youtube/v3/channels?part=contentDetails,status&mine=true", token=tok)
+    it = (ch.get("items") or [{}])[0]
+    note(f"CHANNEL status={json.dumps(it.get('status', {}), ensure_ascii=False)}")
+    pl = it["contentDetails"]["relatedPlaylists"]["uploads"]
+    r = Y.api("GET", f"https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults={n}&playlistId={pl}", token=tok)
+    return [(x["snippet"]["resourceId"]["videoId"], x["snippet"]["title"]) for x in r.get("items", [])]
+
+
+def thumb_job(br, d, m):
+    """kind=thumb: set thumbnails on videos already uploaded, found by the start of their title."""
+    tok = Y.access_token()
+    vids = uploads(tok)
+    msgs = []
+    for t in m["targets"]:
+        hit = [v for v in vids if v[1].startswith(t["title_starts"])]
+        if not hit:
+            note(f"THUMB-FIX not found: {t['title_starts']}")
+            msgs.append(f"❓ পাওয়া যায়নি: {t['title_starts']}")
+            continue
+        vid = hit[0][0]
+        err = set_thumb(vid, os.path.join(d, t["file"]), t.get("portrait", False), tok)
+        note(f"THUMB-FIX {vid} {'OK' if not err else 'FAIL ' + err}")
+        msgs.append(("✅ থাম্বনেইল বসেছে: " if not err else "⚠️ বসেনি: ") + f"https://youtu.be/{vid}" + ("" if not err else thumb_hint(err)))
+    Y.owner("\n".join(msgs))
+    git("push", "origin", "--delete", br, check=False)
+    return "thumb"
 
 
 def queue():
@@ -115,7 +181,7 @@ def queue():
             log(f"ytv: quota used up, {br} waits: {e}")
             break
         except Exception as e:
-            log(f"ytv: {br} failed: {e}")
+            note(f"FAIL {br} {str(e)[:400]}")
             Y.owner(f"⚠️ ইউটিউব আপলোডে সমস্যা ({br}): {str(e)[:300]}")
             break
         st["done"][br] = {"video": vid, "at": time.time(), "day": today}
