@@ -1,0 +1,49 @@
+name: youtube-video
+# Finished news videos (full 16:9 and reels under 60 s) from the news-video project -> YouTube.
+# Each video is pushed as its own ytq/... branch; see bin/yt_video.py. Sign-in is shared with youtube-shorts.
+on:
+  push:
+    branches: ["ytq/**"]
+  schedule:
+    - cron: "25 1-17/3 * * *"
+  workflow_dispatch:
+concurrency:
+  group: youtube-video
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Restore sign-in (shared with youtube-shorts, read only)
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            state/yt.json
+            state/yt_token.enc
+          key: yt-state-${{ github.run_id }}
+          restore-keys: yt-state-
+      - name: Restore video state
+        uses: actions/cache/restore@v4
+        with:
+          path: state/ytv.json
+          key: ytv-state-${{ github.run_id }}
+          restore-keys: ytv-state-
+      - name: Upload queued videos
+        run: python3 bin/yt_video.py queue
+      - name: Save video state
+        if: always() && hashFiles('state/ytv.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: state/ytv.json
+          key: ytv-state-${{ github.run_id }}
