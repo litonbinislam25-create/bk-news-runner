@@ -11,7 +11,7 @@ on:
         description: "edition date YYYY-MM-DD (empty = today in Bangladesh)"
         default: ""
 concurrency:
-  group: epaper
+  group: epaper-test
   cancel-in-progress: false
 permissions:
   contents: read
@@ -73,4 +73,11 @@ jobs:
         run: pip install -q pillow && python3 epaper/daily.py publish "$DAY"
       - name: Send the page PNGs to Telegram again
         if: env.ACT == 'png'
-        run: python3 epaper/daily.py png "$DAY"
+        run: |
+          pip install -q pillow; mkdir -p epaper/work/$DAY/png
+          python3 -c "
+          import os
+          from PIL import Image
+          for n in range(1, 9): Image.frombytes('RGB', (1700, 1500), os.urandom(1700*1500*3)).save(f'epaper/work/{os.environ[\"DAY\"]}/png/test-p{n}.png')
+          "
+          ls -la epaper/work/$DAY/png; time python3 epaper/daily.py png "$DAY"

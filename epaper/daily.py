@@ -141,7 +141,7 @@ def send_png(day):
         for i in range(0, len(ids), 10):
             part = [{'type': 'document', 'media': x} for x in ids[i:i + 10]]
             if i + 10 >= len(ids): part[-1]['caption'] = cap
-            tg('sendMediaGroup', chat_id=owner(), media=part)
+            t0 = time.time(); tmp += [m['message_id'] for m in tg('sendMediaGroup', chat_id=owner(), media=part, disable_notification='true')['result']]; print('album', len(part), time.time() - t0, flush=True)
         for x in tmp:  # the album is there now; remove the single uploads
             try: tg('deleteMessage', chat_id=owner(), message_id=x)
             except Exception as ex: print('delete', ex)
