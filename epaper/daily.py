@@ -17,7 +17,8 @@ def req(url, data=None, headers=None, method=None, timeout=180):
                 return json.loads(r.read() or b'null')
         except urllib.error.HTTPError as e:
             if e.code < 500 or i == 4: raise RuntimeError(f'{url} -> {e.code} {e.read()[:300]}')
-        except Exception:
+        except Exception as ex:
+            print('retry', url.rsplit('/', 1)[1][:40], type(ex).__name__, str(ex)[:80], flush=True)
             if i == 4: raise
         time.sleep(10 * (i + 1))
 
@@ -25,7 +26,7 @@ def req(url, data=None, headers=None, method=None, timeout=180):
 MIME = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg'}
 
 
-def tg(method, files=None, **p):
+def tg(method, files=None, timeout=180, **p):
     tok = os.environ['TELEGRAM_BOT_TOKEN'].strip()
     url = f'https://api.telegram.org/bot{tok}/{method}'
     if not files:
@@ -38,7 +39,7 @@ def tg(method, files=None, **p):
     for k, path in files.items():
         body += f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(path)}"\r\nContent-Type: {MIME.get(os.path.splitext(path)[1], "application/octet-stream")}\r\n\r\n'.encode() + open(path, 'rb').read() + b'\r\n'
     body += f'--{bnd}--\r\n'.encode()
-    return req(url, body, {'Content-Type': f'multipart/form-data; boundary={bnd}'})
+    return req(url, body, {'Content-Type': f'multipart/form-data; boundary={bnd}'}, timeout=timeout)
 
 
 def owner(): return os.environ['OWNER_CHAT_ID'].strip()
@@ -127,10 +128,13 @@ def send_png(day):
     files = sorted(glob.glob(f'{E}/png/*-p*.png'), key=num); png = bool(files)
     if not png: files = sorted(glob.glob(f'{E}/out/*-p*.jpg'), key=num)  # edition built before PNGs were made: the original full-size JPGs
     if not files: raise RuntimeError('no page images')
-    ids, tmp = [], []
-    for f in files:
-        m = tg('sendDocument', files={'document': f}, chat_id=owner(), disable_notification='true')['result']
-        ids.append(m['document']['file_id']); tmp.append(m['message_id']); print(os.path.basename(f), m['document'].get('mime_type'), m['document'].get('file_size'), os.path.getsize(f))
+    def up(f):  # long timeout: a retry after a slow upload would leave a second copy in the chat
+        t = time.time(); m = tg('sendDocument', files={'document': f}, timeout=600, chat_id=owner(), disable_notification='true')['result']
+        print(os.path.basename(f), m['document'].get('mime_type'), m['document'].get('file_size'), os.path.getsize(f), f'{time.time() - t:.0f}s', flush=True)
+        return m['document']['file_id'], m['message_id']
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool: done = list(pool.map(up, files))  # one by one took over 5 minutes
+    ids, tmp = [d[0] for d in done], [d[1] for d in done]
     cap = (f'🖼 {plan["dateBn"]}-এর ই-পেপার, {bn(len(files))} পাতা, ' + ('এইচডি পিএনজি' if png else 'এইচডি ছবি (জেপিজি)') +
            '।\nএকসঙ্গে সেভ: একটি ফাইল চেপে ধরুন, বাকিগুলোও সিলেক্ট করুন, তারপর উপরের ⬇️ চিহ্নে চাপুন।')
     if len(ids) > 1:
