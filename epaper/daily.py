@@ -1,5 +1,6 @@
 # daily.py build  [YYYY-MM-DD]  -> builds the edition in work/<date>/, makes PDF, sends it to the owner on Telegram with 2 buttons
 # daily.py publish YYYY-MM-DD   -> uploads work/<date>/up/* to the e-paper site, creates one post per page, tells the owner
+# daily.py png     YYYY-MM-DD   -> sends the page PNGs of a built edition to the owner's Telegram again (publish does this by itself)
 # Code only, except ext_fill.py (outside news rewritten by a small Claude call). Secrets come from env: TELEGRAM_BOT_TOKEN, OWNER_CHAT_ID, EPAPER_USER, EPAPER_APP_PASSWORD.
 import sys, os, json, glob, base64, subprocess, datetime as dt, urllib.request, urllib.parse, xmlrpc.client, time, re
 HERE = os.path.dirname(os.path.abspath(__file__)); WORK = os.path.join(HERE, 'work')
@@ -21,6 +22,9 @@ def req(url, data=None, headers=None, method=None, timeout=180):
         time.sleep(10 * (i + 1))
 
 
+MIME = {'.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg'}
+
+
 def tg(method, files=None, **p):
     tok = os.environ['TELEGRAM_BOT_TOKEN'].strip()
     url = f'https://api.telegram.org/bot{tok}/{method}'
@@ -32,7 +36,7 @@ def tg(method, files=None, **p):
         v = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
         body += f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
     for k, path in files.items():
-        body += f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(path)}"\r\nContent-Type: application/pdf\r\n\r\n'.encode() + open(path, 'rb').read() + b'\r\n'
+        body += f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(path)}"\r\nContent-Type: {MIME.get(os.path.splitext(path)[1], "application/octet-stream")}\r\n\r\n'.encode() + open(path, 'rb').read() + b'\r\n'
     body += f'--{bnd}--\r\n'.encode()
     return req(url, body, {'Content-Type': f'multipart/form-data; boundary={bnd}'})
 
@@ -110,6 +114,34 @@ def publish(day):
     ensure_edition()
     tg('sendMessage', chat_id=owner(), text=f'✅ {plan["dateBn"]}-এর ই-পেপার ({bn(len(pages))} পাতা) সাইটে প্রকাশ হয়েছে।\n{EP}/')
     print('published', title, len(pages), 'pages', len(media), 'files')
+    try: send_png(day)
+    except Exception as ex:  # the edition is online already; never fail the publish run for this
+        print('png error', ex); tg('sendMessage', chat_id=owner(), text='⚠️ পেপার সাইটে উঠেছে, কিন্তু পাতাগুলোর এইচডি ছবি টেলিগ্রামে পাঠানো যায়নি। Claude-কে জানান।')
+
+
+def send_png(day):
+    """Owner 2026-12-27: after publishing, send every page as a lossless PNG. Sent as files (documents), because Telegram
+    shrinks and recompresses anything sent as a photo. Each page is uploaded alone (one request may carry only 50 MB),
+    then all are sent again by file_id as one album, so the owner can select the album and save it in one go."""
+    E = os.path.join(WORK, day); plan = json.load(open(f'{E}/plan.json')); num = lambda f: int(re.search(r'-p(\d+)\.', f).group(1))
+    files = sorted(glob.glob(f'{E}/png/*-p*.png'), key=num); png = bool(files)
+    if not png: files = sorted(glob.glob(f'{E}/out/*-p*.jpg'), key=num)  # edition built before PNGs were made: the original full-size JPGs
+    if not files: raise RuntimeError('no page images')
+    ids, tmp = [], []
+    for f in files:
+        m = tg('sendDocument', files={'document': f}, chat_id=owner(), disable_notification='true')['result']
+        ids.append(m['document']['file_id']); tmp.append(m['message_id']); print(os.path.basename(f), m['document'].get('mime_type'), m['document'].get('file_size'), os.path.getsize(f))
+    cap = (f'🖼 {plan["dateBn"]}-এর ই-পেপার, {bn(len(files))} পাতা, ' + ('এইচডি পিএনজি' if png else 'এইচডি ছবি (জেপিজি)') +
+           '।\nএকসঙ্গে সেভ: একটি ফাইল চেপে ধরুন, বাকিগুলোও সিলেক্ট করুন, তারপর উপরের ⬇️ চিহ্নে চাপুন।')
+    if len(ids) > 1:
+        for i in range(0, len(ids), 10):
+            part = [{'type': 'document', 'media': x} for x in ids[i:i + 10]]
+            if i + 10 >= len(ids): part[-1]['caption'] = cap
+            tg('sendMediaGroup', chat_id=owner(), media=part)
+        for x in tmp:  # the album is there now; remove the single uploads
+            try: tg('deleteMessage', chat_id=owner(), message_id=x)
+            except Exception as ex: print('delete', ex)
+    print('page images sent', day, len(files), 'png' if png else 'jpg')
 
 
 def recards(day):
@@ -134,4 +166,4 @@ def recards(day):
 if __name__ == '__main__':
     act = sys.argv[1]
     day = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else (dt.datetime.now(DH) + dt.timedelta(hours=12)).date().isoformat()
-    {'build': build, 'publish': publish, 'recards': recards}[act](day)
+    {'build': build, 'publish': publish, 'png': send_png, 'recards': recards}[act](day)

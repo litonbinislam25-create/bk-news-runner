@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "build | rebuild | redo | publish | build_publish | recards"  # redo = build same day again (same news window), ignoring the saved build
+        description: "build | rebuild | redo | publish | build_publish | recards | png"  # png = only send the page PNGs of a saved build again; redo = build same day again (same news window), ignoring the saved build
         default: "build"
       day:
         description: "edition date YYYY-MM-DD (empty = today in Bangladesh)"
@@ -46,24 +46,24 @@ jobs:
         if: env.ACT == 'recards'
         run: CARD_VER=v$GITHUB_RUN_NUMBER python3 epaper/daily.py recards "$DAY"
       - name: Restore built edition
-        if: env.ACT == 'publish'
+        if: env.ACT == 'publish' || env.ACT == 'png'
         uses: actions/cache/restore@v4
         with:
           path: epaper/work/${{ env.DAY }}
           key: epaper-${{ env.DAY }}-${{ github.run_id }}
           restore-keys: epaper-${{ env.DAY }}-
       - name: Tools
-        if: env.ACT != 'publish' && env.ACT != 'recards' && env.SKIP != '1'
+        if: env.ACT != 'publish' && env.ACT != 'png' && env.ACT != 'recards' && env.SKIP != '1'
         run: |
           pip install -q pillow anthropic
           npm i -g playwright@1.49.1 >/dev/null 2>&1
           npx -y playwright@1.49.1 install --with-deps chromium >/dev/null
           echo "NODE_PATH=$(npm root -g)" >> $GITHUB_ENV
       - name: Build and send to Telegram
-        if: env.ACT != 'publish' && env.ACT != 'recards' && env.SKIP != '1'
+        if: env.ACT != 'publish' && env.ACT != 'png' && env.ACT != 'recards' && env.SKIP != '1'
         run: python3 epaper/daily.py build "$DAY"
       - name: Save built edition
-        if: env.ACT != 'publish' && env.ACT != 'recards' && env.SKIP != '1'
+        if: env.ACT != 'publish' && env.ACT != 'png' && env.ACT != 'recards' && env.SKIP != '1'
         uses: actions/cache/save@v4
         with:
           path: epaper/work/${{ env.DAY }}
@@ -71,3 +71,6 @@ jobs:
       - name: Publish to the e-paper site
         if: env.ACT == 'publish' || (env.ACT == 'build_publish' && env.SKIP != '1')
         run: pip install -q pillow && python3 epaper/daily.py publish "$DAY"
+      - name: Send the page PNGs to Telegram again
+        if: env.ACT == 'png'
+        run: python3 epaper/daily.py png "$DAY"

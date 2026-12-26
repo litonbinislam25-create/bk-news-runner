@@ -390,6 +390,7 @@ async function renderCards(pg, n, outDir) {
   CARDPG = await br.newPage({ viewport: { width: CW, height: 1000 }, deviceScaleFactor: 2 });
   const pg = await br.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: plan.dsf || 3 });
   const outDir = E + '/out'; fs.mkdirSync(outDir, { recursive: true });
+  const pngDir = E + '/png'; fs.rmSync(pngDir, { recursive: true, force: true }); fs.mkdirSync(pngDir, { recursive: true });
   const setc = async html => { fs.writeFileSync(E + '/_p.html', html); await pg.goto('file://' + E + '/_p.html'); await pg.evaluate(() => document.fonts.ready); await pg.waitForTimeout(150); };
   // pass 1: cut pages 1-4
   const F = plan.F || 4, fixedP = plan.pages.filter(p => p.n <= F), cuts = {};
@@ -470,6 +471,7 @@ async function renderCards(pg, n, outDir) {
     await setc(fixedPage(p)); await pg.evaluate(inFit, { N, ks, jumps, tg: TG, promo: PROMO.toString(), lhs });
     const r = await pg.evaluate(inRects); map[p.n] = r.items; if (r.over.length) console.log('OVER p' + p.n, r.over);
     await pg.screenshot({ path: `${outDir}/${TAG}-p${p.n}.jpg`, type: 'jpeg', quality: 90 });
+    await pg.screenshot({ path: `${pngDir}/${TAG}-p${p.n}.png` }); // lossless page for the owner's Telegram (daily.py send_png)
     await renderCards(pg, p.n, E + '/cards');
   }
   console.log('PAGES', TOTALP);
@@ -481,6 +483,7 @@ async function renderCards(pg, n, outDir) {
     console.log('SLACK p' + n, await pg.evaluate(inStretch, [C, TG, PROMO.toString()]));
     const r = await pg.evaluate(inRects); map[n] = r.items; if (r.over.length) console.log('OVER p' + n, r.over);
     await pg.screenshot({ path: `${outDir}/${TAG}-p${n}.jpg`, type: 'jpeg', quality: 90 });
+    await pg.screenshot({ path: `${pngDir}/${TAG}-p${n}.png` }); // lossless page for the owner's Telegram (daily.py send_png)
     await renderCards(pg, n, E + '/cards');
   }
   fs.writeFileSync(E + '/map.json', JSON.stringify(map));
