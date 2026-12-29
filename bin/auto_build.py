@@ -284,11 +284,12 @@ def build_article(item, s):
     # 2026-12-29: "মোঃ সুমন মিয়া" (reporter's name between headline and dateline, or no headline at all) went
     # live as the headline (22610). A name is never a headline: take the line above it, else queue.
     own_name = ""
-    if dl and dl[0] == 2 and len(lines[0].split()) >= 3 and not is_person_name(lines[0]):
+    if dl and dl[0] == 2 and not is_person_name(lines[0]):
         if is_person_name(title):
             own_name, title = title, lines[0]
-        elif len(title.split()) <= 3 and len(lines[0].split()) > len(title.split()):
-            title = lines[0]  # short stray line above the dateline
+        elif len(title.split()) <= 4 and not lines[0].endswith("।") and len(lines[0]) + len(title) < 120 \
+                and not re.match(r"^(প্রেস|নিউজ|সংবাদ)", N(lines[0])):
+            title = lines[0] + " " + title  # headline typed on two lines ("উদ্যোগে শীতবস্ত্র বিতরণ", 22119)
     if title and (is_person_name(title) or len(title.split()) < 3):
         return {"decision": "queue", "queue_reason": "শিরোনাম নেই (প্রথম লাইনে শুধু নাম বা খুব ছোট লেখা), খবর থেকে শিরোনাম লিখতে হবে", "story": s}
     if not title or len(title) > 120 or (title.endswith("।") and len(title) > 90):
@@ -337,7 +338,7 @@ def build_article(item, s):
     # OWNER RULE 2026-12-01: byline = the reporter's own name from the story. A bare name line under the
     # headline ("জালাল উদ্দিন লস্কর") is the reporter. Known staff (config staff_reporters) get their title.
     # Never use the Telegram sender's name: the owner's account often posts other reporters' stories.
-    if name_only:
+    if name_only or (own_name and name == own_name and not staff):
         title_of = {N(k): v for k, v in (config().get("staff_reporters") or {}).items()}
         dateline = f"{name}, {title_of[N(name)]}:" if N(name) in title_of else f"{name}, {dateline}"
         madhabpur = "মাধবপুর" in N(area) and N(name) not in title_of
