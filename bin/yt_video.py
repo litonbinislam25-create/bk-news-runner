@@ -4,6 +4,7 @@ Each video arrives as its own branch  ytq/<YYYYmmdd-HHMM>-<slug>  holding
   job/meta.json   {"kind": "full"|"short"|"thumb"|"channel", "title", "description", "tags": [...],
                    "channel_ok": true only for safe stories, "tg_summary": optional channel caption text}
   job/video.mp4   1920x1080 (full) or 1080x1920 under 60 s (short)
+                  over GitHub's 100 MB file limit: job/video.mp4.part00, .part01 ... (joined here in name order)
   job/thumb.jpg   optional, full videos only
 The workflow youtube-video runs on every push to ytq/** and every 3 hours. Oldest branch first.
 After a good upload the branch is deleted and the link goes to the owner's Telegram;
@@ -122,6 +123,18 @@ class Quota(Exception):
     pass
 
 
+def join_parts(d):
+    """video.mp4.part00, .part01 ... -> video.mp4 (parts are removed to save disk)."""
+    parts = sorted(f for f in os.listdir(d) if f.startswith("video.mp4.part"))
+    if not parts:
+        return
+    with open(os.path.join(d, "video.mp4"), "wb") as out:
+        for f in parts:
+            with open(os.path.join(d, f), "rb") as src:
+                out.write(src.read())
+            os.remove(os.path.join(d, f))
+
+
 def upload_one(br):
     d = os.path.join(WORK, br.replace("/", "_"))
     os.makedirs(d, exist_ok=True)
@@ -131,6 +144,7 @@ def upload_one(br):
         r = subprocess.run(["git", "show", f"origin/{br}:{f}"], cwd=ROOT, capture_output=True)
         if r.returncode == 0:
             open(os.path.join(d, os.path.basename(f)), "wb").write(r.stdout)
+    join_parts(d)
     m = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
     if m.get("kind") == "thumb":
         return thumb_job(br, d, m)
