@@ -101,8 +101,24 @@ def parse_dateline(lines):
     return None
 
 
+HONORIFIC = r"(মোঃ|মো\.|মো:|মোহাম্মদ|মুহাম্মদ|মোহাম্মাদ|মোসাঃ|মোছাঃ|সৈয়দ|শেখ|এম\.?|এস\.?|এ\.?|কাজী|হাফেজ|মাওলানা|শ্রী)"
+SURNAMES = set(map(N, """মিয়া মিঞা ইসলাম আহমেদ আহমদ আহম্মেদ হোসেন হোসাইন হুসাইন রহমান উদ্দিন উদ্দীন আলী আলম খান চৌধুরী লস্কর
+তালুকদার হক হাসান মিজি সরকার দাস রায় পাল দেব শীল মোল্লা ভূঁইয়া ভূইয়া শেখ কাজী আক্তার বেগম খাতুন মাহমুদ কবির করিম রশিদ
+আহাদ মিলন পাঠান মজুমদার সিদ্দিকী জাহের মেহেরাব""".split()))
+
+
+def is_person_name(ln):
+    """A line that is only a person's name ("মোঃ সুমন মিয়া"), not a headline."""
+    ln = N(ln).strip(" .।,:-–—")
+    w = ln.split()
+    if not 2 <= len(w) <= 5 or len(ln) > 40 or re.search(r"[০-৯0-9।,?!‘’'\"“”]", ln):
+        return False
+    return w[-1] in SURNAMES or (len(w) <= 4 and re.match(HONORIFIC + r"\s", ln) is not None)
+
+
 def clean_lines(text):
     out = []
+    text = re.sub(r"[\u200b\u200e\u200f\u2060\ufeff]", "", text)  # invisible marks from copy-paste (keep ZWJ/ZWNJ)
     for ln in text.splitlines():
         ln = re.sub(r"\s+", " ", ln).strip()
         if not ln or re.match(r"^(আরও|আরো)\s*পড়ুন", ln) or re.match(r"^https?://\S+$", ln):
@@ -265,12 +281,23 @@ def build_article(item, s):
         return {"decision": "queue", "queue_reason": "শিরোনাম আলাদা করা যায়নি", "story": s}
     dl = parse_dateline(lines)
     title = "" if dl and dl[0] == 0 else (lines[dl[0] - 1] if dl else lines[0])  # headline = line just above the dateline
+    # 2026-12-29: "মোঃ সুমন মিয়া" (reporter's name between headline and dateline, or no headline at all) went
+    # live as the headline (22610). A name is never a headline: take the line above it, else queue.
+    own_name = ""
+    if dl and dl[0] == 2 and len(lines[0].split()) >= 3 and not is_person_name(lines[0]):
+        if is_person_name(title):
+            own_name, title = title, lines[0]
+        elif len(title.split()) <= 3 and len(lines[0].split()) > len(title.split()):
+            title = lines[0]  # short stray line above the dateline
+    if title and (is_person_name(title) or len(title.split()) < 3):
+        return {"decision": "queue", "queue_reason": "শিরোনাম নেই (প্রথম লাইনে শুধু নাম বা খুব ছোট লেখা), খবর থেকে শিরোনাম লিখতে হবে", "story": s}
     if not title or len(title) > 120 or (title.endswith("।") and len(title) > 90):
         return {"decision": "queue", "queue_reason": "শিরোনাম আলাদা করা যায়নি", "story": s}
     name, area, word, name_only = "", "", "প্রতিনিধি", False
     body_lines = lines[1:]
     if dl:
         i, name, area, word, rest = dl
+        name = name or own_name
         name_only = word == "নাম"
         word = "প্রতিনিধি" if name_only else word
         body_lines = ([rest] if rest else []) + lines[i + 1:]
