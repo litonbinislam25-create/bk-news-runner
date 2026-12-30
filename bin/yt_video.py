@@ -2,7 +2,8 @@
 
 Each video arrives as its own branch  ytq/<YYYYmmdd-HHMM>-<slug>  holding
   job/meta.json   {"kind": "full"|"short"|"thumb"|"channel", "title", "description", "tags": [...],
-                   "channel_ok": true only for safe stories, "tg_summary": optional channel caption text}
+                   "channel_ok": true only for safe stories, "tg_summary": optional channel caption text,
+                   "publish_at": optional "2026-12-30T10:30:00+06:00"; uploaded now as private, YouTube makes it public then}
   job/video.mp4   1920x1080 (full) or 1080x1920 under 60 s (short)
                   over GitHub's 100 MB file limit: job/video.mp4.part00, .part01 ... (joined here in name order)
   job/thumb.jpg   optional, full videos only
@@ -15,6 +16,7 @@ Sign-in is shared with youtube-shorts (state/yt_token.enc), nothing is stored he
   python3 bin/yt_video.py queue
 """
 import json, os, sys, time, subprocess, uuid, html
+from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, STATE, load_json, save_json, log, config, local_now, http, secrets
 import yt_shorts as Y
@@ -161,6 +163,14 @@ def upload_one(br):
                         "defaultLanguage": "bn", "defaultAudioLanguage": "bn", "tags": m.get("tags", [])[:15]},
             "status": {"privacyStatus": Y.cfg()["privacy"], "selfDeclaredMadeForKids": False,
                        "containsSyntheticMedia": False}}
+    when = None
+    if m.get("publish_at"):                   # YouTube's own scheduling: must be private + publishAt in the future
+        when = datetime.fromisoformat(m["publish_at"])
+        if when.timestamp() > time.time() + 120:
+            meta["status"].update(privacyStatus="private",
+                                  publishAt=when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        else:
+            when = None                       # time already passed: publish now
     path = os.path.join(d, "video.mp4")
     tok = Y.access_token()
     try:
@@ -180,17 +190,21 @@ def upload_one(br):
         note(f"THUMB {vid} {'OK' if not err else 'FAIL ' + err}")
         if err:
             Y.owner(f"⚠️ থাম্বনেইল বসানো যায়নি ({vid}).{thumb_hint(err)}")
-    real = meta["status"]["privacyStatus"]
+    real, sched = meta["status"]["privacyStatus"], ""
     try:
         time.sleep(10)
         it = Y.api("GET", f"https://www.googleapis.com/youtube/v3/videos?part=status&id={vid}", token=tok).get("items") or []
         real = it[0]["status"]["privacyStatus"] if it else real
+        sched = it[0]["status"].get("publishAt", "") if it else ""
     except Exception as e:
         log(f"ytv: status check failed: {e}")
     link = f"https://youtube.com/shorts/{vid}" if short else f"https://youtu.be/{vid}"
     word = {"public": "পাবলিক", "private": "প্রাইভেট", "unlisted": "আনলিস্টেড"}.get(real, real)
+    if when:
+        at = when.astimezone(timezone(timedelta(hours=6))).strftime("%d-%m-%Y %H:%M")
+        word = f"{at} এ নিজে থেকে পাবলিক হবে" if sched else f"⚠️ {at} এর শিডিউল বসেনি, এখন {word}"
     Y.owner(f"🎬 ইউটিউবে {'রিলস' if short else 'ফুল ভিডিও'} আপলোড হয়েছে ({word}):\n{m['title']}\n{link}")
-    note(f"UPLOAD {br} {vid} {real}")
+    note(f"UPLOAD {br} {vid} {real}" + (f" publishAt={sched or 'NOT SET'}" if when else ""))
     if not short:
         try:
             channel_video(d, m, link)
